@@ -9,7 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%D9%85%D9%8A%D8%A9%20%7C%20Abozikry%20Skills%22%2C%20%22short_name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22dir%22%3A%20%22rtl%22%2C%20%22lang%22%3A%20%22ar%22%2C%20%22background_color%22%3A%20%22%23ffffff%22%2C%20%22theme_color%22%3A%20%22%231a73e8%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2000/svg%2522%2520viewBox%253D%25220%25200%2520192%2520192%2522%253E%253Crect%2520width%253D%2522192%2522%2520height%253D%2522192%2522%2520rx%253D%252236%2522%2520fill%253D%2522%25231a73e8%2522/%253E%253Ctext%2520x%253D%252296%2522%2520y%253D%2522128%2522%2520font-size%253D%2522110%2522%2520text-anchor%253D%2522middle%2522%2520fill%253D%2522%2523fff%2522%2520font-family%253D%2522sans-serif%2522%253E%25D8%25A3%253C/text%253E%253C/svg%253E%22%2C%20%22sizes%22%3A%20%22any%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%22%7D%5D%7D">
 <meta name="theme-color" content="#1a73e8">
-<meta name="app-version" content="20261124.1019">
+<meta name="app-version" content="20261129.1538">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover">
 <title>منصة أنت ونحن التعليمية | Abozikry Skills</title>
 <meta name="description" content="منصة أنت ونحن التعليمية (Abozikry Skills): منصة عربية للمعلمين والطلاب وأولياء الأمور، فيها نماذج واختبارات إلكترونية وشروح تفاعلية وحصص مباشرة وتدريب على المهارات اللغوية ومتابعة تقدّم الطلاب.">
@@ -44,7 +44,9 @@
     --radius:10px;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;padding:0; max-width:100%; overflow-x:hidden;}
+  html,body{margin:0;padding:0; max-width:100%;}
+  html{overflow-x:hidden;}
+  body{overflow-x:clip;}   /* clip لا يجعل body حاوية تمرير، فيعمل position:sticky للشريط العلوي والقائمة الجانبية */
   body{
     background:var(--paper);
     color:var(--ink);
@@ -1002,14 +1004,17 @@
 <style id="noInnerFrames">
 /* بند 12: لا إطار ثابت الارتفاع داخل النوافذ؛ المحتوى (نماذج/شروح/بنوك/جداول) يمتد لأسفل بنهايته والتمرير للصفحة كلها */
 .forms-layout{ height:auto !important; min-height:calc(100vh - 80px); overflow:visible !important; align-items:stretch; }
-.forms-layout .forms-sidebar{ align-self:flex-start; position:sticky; top:64px; max-height:calc(100vh - 80px); overflow-y:auto; }
+.forms-layout .forms-sidebar{ align-self:flex-start; position:sticky; top:calc(var(--tb-h,64px) + 8px); max-height:calc(100vh - var(--tb-h,64px) - 16px); overflow-y:auto; }
 .forms-layout .forms-sidebar.collapsed{ overflow:hidden; }
 .workshop{ overflow:visible !important; }
 .workshop-scroll{ flex:0 0 auto !important; overflow:visible !important; }
-.workshop-topbar{ position:sticky; top:56px; z-index:60; background:var(--paper); }
+.workshop-topbar{ position:sticky; top:var(--tb-h,56px); z-index:60; background:var(--paper); }
 .table-wrap{ max-height:none !important; overflow-y:visible !important; }
 .view table.data{ max-height:none !important; }
 @media (max-width:900px){ .forms-layout .forms-sidebar{ position:static; max-height:none; } }
+
+/* .view كانت overflow:auto فتصبح حاوية التمرير لعناصر sticky داخلها (القائمة الجانبية وشريط الأزرار) ولا تلتصق أبدًا؛ clip أفقيًا فقط */
+.view{ overflow-x:clip !important; overflow-y:visible !important; }
 </style>
 <style id="noAuxToolsInTests">
 /* بند 8: لا شاشة ولا مشبك ولا لمبة ولا حذف إجابتين في الاختبارات (الحالية والمستقبلية) */
@@ -1803,9 +1808,9 @@ const Guard = (function(){
    ===================================================================== */
 const SUPER_ADMIN = {
   username: "المشرف العام",
-passSalt: "mydXR2hZqldX/egPFbNmzA==",
-passHash: "URfEI+51Ui1Z5vTGsej20PYnPx1QTY5rZkuksJ2RBhI=",
-passIter: 310000,
+  passSalt: "8NhQC1RLMxT8jGCYKbHKhw==",
+  passHash: "+7w/Am5lCbA63ifXu213bjyxgQXoacX4tFp3fXE4mIQ=",
+  passIter: 120000,
   builtin: true
 };
 
@@ -2018,8 +2023,20 @@ const Backend = {
     return j;
   },
   uploadImage(file){ const fd = new FormData(); fd.append("file", file, file.name || "image"); return this.call("POST", "/api/media?inline=1", fd); },
-  updateMe(patch){ return this.call("PATCH", "/api/me", patch); }
+  updateMe(patch){ return this.call("PATCH", "/api/me", patch); },
+  submitExam(modelId, answers){ return this.call("POST", "/api/exam/submit", { modelId, answers }); },
+  staffUserData(){ return this.call("GET", "/api/staff/userdata"); },
+  syncScopes(orgId, overwrite){ return this.call("POST", "/api/org/" + encodeURIComponent(orgId) + "/scopes/backfill" + (overwrite ? "?overwrite=1" : "")); },
+  aiGenerate(spec){ return this.call("POST", "/api/ai/generate", { spec }); }
 };
+/* أعلام المراحل (كلها مغلقة افتراضيًا؛ لا يتغير شيء حتى تفعّلها بعد التجربة على بيئة تجريبية):
+   SERVER_EXAM: تصحيح الاختبار على الخادم (يتطلب BACKEND_URL)   |   STAFF_API: المعلم/المنسق يقرأ بياناته من الخادم المقيَّد بإسناده
+   AI_DIRECT: زر «توليد مباشر» في نافذة الإنشاء بـ Ai عبر الخادم (المفتاح لا يصل المتصفح أبدًا) */
+const SERVER_EXAM = false, STAFF_API = false, AI_DIRECT = false;
+/* SPLIT_ORG_READ: الطالب/ولي الأمر يقرآن أبناءً محددة من فرع المؤسسة (لا المراسلات ولا قوائم المعلمين). لا تُفعَّل إلا قبل نشر القواعد_المرحلة3 */
+const SPLIT_ORG_READ = false;
+/* تحويل إجابات الطالب (Set/Map) إلى JSON بسيط للخادم */
+function examWire(model, answers){ return model.data.map((q, i)=>{ const a = answers[i]; return a instanceof Set ? Array.from(a) : (a instanceof Map ? Array.from(a.entries()) : (a === undefined ? null : a)); }); }
 try{
   if(APP_CHECK_SITE_KEY && typeof firebase !== "undefined"){
     const s = document.createElement("script"); s.src = "https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js";
@@ -2442,7 +2459,16 @@ async function warmUH(obj){                           // يحسب بصمات أ�
   for(const n of names) await Sec.userHash(n);
 }
 const okUhKey = x=>/^[0-9a-f]{64}$|^_none$/.test(x);
-const STUDENT_WRITE = ["results","students","parents","pendingStudents","tasks","correspondence","attachTasks","attachments","meta"];
+/* الطالب/ولي الأمر لا يكتبان meta ولا correspondence (لا واجهة لهما فيهما؛ والقواعد تمنعهما) */
+const STUDENT_WRITE = ["results","students","parents","pendingStudents","tasks","attachTasks","attachments"];
+const ORG_KIDS_STUDENT = ["org","meta","models","banks","mindmapBank","attachments","attachTasks","tasks"], ORG_KIDS_PARENT = ["org","meta","models"];
+async function readOrgScoped(me){
+  if(!SPLIT_ORG_READ || isStaffRole(me.role)) return firebaseDB.ref("orgData/"+me.orgId).get();
+  const kids = me.role === "parent" ? ORG_KIDS_PARENT : ORG_KIDS_STUDENT;
+  const snaps = await Promise.all(kids.map(k=>firebaseDB.ref("orgData/"+me.orgId+"/"+k).get().then(s=>[k, s]).catch(()=>[k, null])));
+  const obj = {}; snaps.forEach(([k, s])=>{ if(s && s.exists()) obj[k] = s.val(); });
+  return { exists: ()=>Object.keys(obj).length > 0, val: ()=>obj };
+}
 const GLOBAL_STAFF_WRITE = ["deletedModelIds","deletedUsers"];
 const GLOBAL_ANY_WRITE = ["updatedAt","schemaVersion"];
 let shardHashes = {}, shardOrgs = {};
@@ -2543,6 +2569,7 @@ function planShardWrites(payload, me){
         if(!isAdm && oid !== me.orgId) return;
         if(!canWriteShard(me,k)){ skipped.push(k); return; }
         if(!isStaffRole(me.role) && !(uh === me.uh && k === "results")) return;
+if(SERVER_EXAM && !isStaffRole(me.role) && k === "results") return;   /* الخادم وحده يكتب نتائج الطلاب */
         // لا نمسح عقدة طالب/ولي أمر من السحابة لمجرد غيابه من ذاكرة هذا الجهاز؛ فقط إن حُذف صراحةً (أو نُقل/أُعيدت تسميته)
         if((k==="students" || k==="parents") && !(byU[oid] && byU[oid][uh]) && !shrinkAllowedNow() && !explicitShardDeletes.has(c)) return;   // الطالب لا يكتب إلا نتائجه في عقدته؛ سجله (الصف/التفعيل/الرسوم) وسجل ولي الأمر يديرهما الطاقم فقط، وتُهمَل محاولات غير ذلك بصمت
         set("userData/"+oid+"/"+uh+"/"+k, oid+"|u|"+uh+"|"+k, credStrip(k, (byU[oid] && byU[oid][uh]) || []));
@@ -2611,7 +2638,7 @@ async function cloudReadAll(){
   const isAdm = me0.role === "admin";
   const [g, o, a, userData] = await Promise.all([
     firebaseDB.ref("global").get(),
-    isAdm ? firebaseDB.ref("orgData").get() : firebaseDB.ref("orgData/"+me0.orgId).get(),
+    isAdm ? firebaseDB.ref("orgData").get() : readOrgScoped(me0),
     isAdm ? firebaseDB.ref("adminOnly").get() : Promise.resolve(null),
     readUserData(me0)
   ]);
@@ -4020,6 +4047,7 @@ function downloadBackupFile(){
    فهذا مسح غير مقصود (مثلًا صفحة قديمة ما زالت مفتوحة بالكود الأصلي تكتب العقدة كلها). لا نتبنّاه؛ نُعيد رفع ما لدينا. */
 function tombCount(o){ return Object.keys((o&&o.deletedUsers)||{}).length + Object.keys((o&&o.deletedModelIds)||{}).length + Object.keys((o&&o.deletedOrgs)||{}).length; }
 function looksLikeWipe(incoming){
+  if(SPLIT_ORG_READ && CLOUD_ME && CLOUD_ME.role !== "admin" && !isStaffRole(CLOUD_ME.role)) return false;   // بيانات الطالب مجزّأة عمدًا
   try{ return !!detectShrinkCounts(countsOf(incoming), countsOf(ROOT)) && tombCount(incoming) <= tombCount(ROOT); }catch(e){ return false; }
 }
 function healFromLocal(){
@@ -4451,16 +4479,32 @@ function attachRealtimeSync(){
       const raw = { orgData: parts.o || {}, userData: parts.u || {}, global: parts.g || {}, adminOnly: parts.a || {} };
       noteShards(raw); onCloud(assembleCloud(raw));
     };
-    const rg = firebaseDB.ref("global"), ro = isAdm ? firebaseDB.ref("orgData") : firebaseDB.ref("orgData/"+org);
+    const split = SPLIT_ORG_READ && !isAdm && !staff;
+    const rg = firebaseDB.ref("global"), ro = split ? null : (isAdm ? firebaseDB.ref("orgData") : firebaseDB.ref("orgData/"+org));
     rg.on("value", s2=>{ parts.g = s2.exists() ? s2.val() : {}; got.g = true; fire(); });
-    ro.on("value", s2=>{ const v = s2.exists() ? s2.val() : {}; parts.o = isAdm ? v : { [org]: v }; got.o = true; fire(); });
-    __rtRefs = [rg, ro];
+    if(!split){
+      ro.on("value", s2=>{ const v = s2.exists() ? s2.val() : {}; parts.o = isAdm ? v : { [org]: v }; got.o = true; fire(); });
+      __rtRefs = [rg, ro];
+    } else {
+      /* الطالب/ولي الأمر: مستمع لكل ابن مسموح بدل مستمع واحد على الفرع كله */
+      const kids = CLOUD_ME.role === "parent" ? ORG_KIDS_PARENT : ORG_KIDS_STUDENT, buf = {}, pend = new Set(kids);
+      const put = ()=>{ parts.o = { [org]: Object.assign({}, buf) }; got.o = true; fire(); };
+      const refs = kids.map(k=>{ const r = firebaseDB.ref("orgData/"+org+"/"+k);
+        r.on("value", s2=>{ if(s2.exists()) buf[k] = s2.val(); else delete buf[k]; pend.delete(k); if(!pend.size) put(); }, ()=>{ pend.delete(k); if(!pend.size) put(); }); return r; });
+      __rtRefs = [rg, ...refs];
+    }
     if(USPLIT){
       if(staff){
+if(STAFF_API && Backend.on() && !isAdm && CLOUD_ME.role !== "orgadmin"){
+  /* المعلم/المنسق: بيانات مقيَّدة بإسناده يقدمها الخادم (لا قراءة مباشرة لفرع المؤسسة كله) */
+  const pull = async ()=>{ try{ const j = await Backend.staffUserData(); parts.u = { [org]: j.userData || {} }; got.u = true; fire(); }catch(e){ console.error(e); if(!got.u){ parts.u = { [org]: {} }; got.u = true; fire(); } } };
+  pull(); const tmr = setInterval(()=>{ if(!document.hidden) pull(); }, 30000); __rtRefs.push({ off: ()=>clearInterval(tmr) });
+} else {
         const ru = firebaseDB.ref(isAdm ? "userData" : "userData/"+org);
         ru.on("value", s2=>{ const v = s2.exists() ? s2.val() : {}; parts.u = isAdm ? v : { [org]: v }; got.u = true; fire(); });
         __rtRefs.push(ru);
-      } else {
+
+}      } else {
         // طالب: عقدته فقط. ولي أمر: عقدته ثم عقد أبنائه (المرفوض منها يُهمَل). كل عقدة مستمع مستقل.
         const attachNode = (uh)=>{
           const rn = firebaseDB.ref("userData/"+org+"/"+uh); uPending.add(uh);
@@ -5229,6 +5273,7 @@ const NAV = {
   ],
   orgadmin: [
 ["home","الصفحة الرئيسة"],
+    ["scopesync","مزامنة صلاحيات المعلمين"],
     ["orghome","لوحة المؤسسة"],
     ["fees","الطلاب والرسوم"],
     ["parentsMgmt","أولياء الأمور"],
@@ -5352,6 +5397,7 @@ if(key==="home"){ renderHomeWindow(view, role); return; }
 if(key==="ai"){ renderAICreateWindow(view, role); return; }
 if(key==="skills"){ renderSkillsWindow(view, role); return; }
 if(key==="adminpw"){ renderAdminPasswordWindow(view, role); return; }
+if(key==="scopesync"){ renderScopeSyncWindow(view, role); return; }
   if(key==="orgs"){ renderOrgsWindow(view); return; }
   if(key==="backup"){ renderBackupWindow(view); return; }
   if(key==="orghome"){ renderOrgHomeWindow(view); return; }
@@ -10041,6 +10087,15 @@ function addBlock(tool){
   }
 }
 
+/* مطلوبات النحو الجاهزة وقواعد السكريبت المشتركة: على المستوى العام لأن 017.js (الإنشاء بـ Ai) تستعملها */
+const GZ_PRESET_REQS = ["أسلوب نداء","همزة قطع","همزة وصل","فاعل مرفوع بعلامة فرعية","ظرف زمان","خبر مرفوع بعلامة فرعية","أسلوب تفضيل","خبر مرفوع بعلامة أصلية","اسم تفضيل","فاعل مرفوع بعلامة أصلية","أسلوب أمر","ظرف مكان","فعل أمر","فعل من الأفعال الخمسة","همزة متطرفة","ألف مقصورة","فعل ماضٍ","اسم موصول","أسلوب توكيد","أسلوب رجاء","جمع مذكر سالم","ضمير متكلم","جمع مؤنث سالم","مفعول مطلق","جمع تكسير","اسم إشارة","همزة متوسطة","اسم مجرور","اسم استفهام","أسلوب استفهام","أسلوب تعجب","مبتدأ مرفوع بعلامة أصلية","مثنى","منادى","مفعول به","اسم من الأسماء الخمسة","ضمير غائب","ضمير مخاطب","فعل مضارع","حرف نداء","أسلوب مدح","مبتدأ مرفوع بعلامة فرعية","أسلوب ذم","المُفَضَّل","المُفَضَّل عليه"];
+const AI_COMMON_RULES = [
+  "جميع النصوص منضبطة بالحركات ضبطًا تامًّا صحيحًا، سواء في الأسئلة أو الخيارات أو البطاقات أو التصنيفات أو غيرها.",
+  "جميع الأسئلة تحتوي على إجابات صحيحة منضبطة بالحركات ضبطًا تامًّا صحيحًا.",
+  "جميع الأسئلة تحتوي على تلميحات بسيطة موجِّهة مساعدة، وجميعها منضبطة بالحركات ضبطًا تامًّا صحيحًا.",
+  "عناية تامة بعلامات الترقيم، ومراعاة البنية الصرفية والتركيبية الصحيحة والسياق السليم؛ فلا تصنع قطعة أفكارها أو جملها منفصلة أو غير مترابطة أو غير منسجمة.",
+  "الاهتمام بالقيم الإسلامية والأخلاق الطيبة في جميع الأسئلة والقطع والنصوص."
+];
 function buildGrammarBlock(savedReqRows){
   const el = makeBlockShell("نموذج نحوي");
   const body = el.querySelector(".qblock-body");
@@ -10402,15 +10457,8 @@ function buildGrammarBlock(savedReqRows){
     return ov;
   };
 /* المطلوبات الجاهزة من القطعة النحوية (بند 7) — تُستعمل في «🧩 صناعة سكريبت» وفي «الإنشاء بـ Ai» */
-const GZ_PRESET_REQS = ["أسلوب نداء","همزة قطع","همزة وصل","فاعل مرفوع بعلامة فرعية","ظرف زمان","خبر مرفوع بعلامة فرعية","أسلوب تفضيل","خبر مرفوع بعلامة أصلية","اسم تفضيل","فاعل مرفوع بعلامة أصلية","أسلوب أمر","ظرف مكان","فعل أمر","فعل من الأفعال الخمسة","همزة متطرفة","ألف مقصورة","فعل ماضٍ","اسم موصول","أسلوب توكيد","أسلوب رجاء","جمع مذكر سالم","ضمير متكلم","جمع مؤنث سالم","مفعول مطلق","جمع تكسير","اسم إشارة","همزة متوسطة","اسم مجرور","اسم استفهام","أسلوب استفهام","أسلوب تعجب","مبتدأ مرفوع بعلامة أصلية","مثنى","منادى","مفعول به","اسم من الأسماء الخمسة","ضمير غائب","ضمير مخاطب","فعل مضارع","حرف نداء","أسلوب مدح","مبتدأ مرفوع بعلامة فرعية","أسلوب ذم","المُفَضَّل","المُفَضَّل عليه"];
+/* (نُقل إلى المستوى العام لتراه صفحة «الإنشاء بـ Ai») */
 /* شروط مشتركة تُضاف إلى جميع سكربتات الذكاء الاصطناعي */
-const AI_COMMON_RULES = [
-  "جميع النصوص منضبطة بالحركات ضبطًا تامًّا صحيحًا، سواء في الأسئلة أو الخيارات أو البطاقات أو التصنيفات أو غيرها.",
-  "جميع الأسئلة تحتوي على إجابات صحيحة منضبطة بالحركات ضبطًا تامًّا صحيحًا.",
-  "جميع الأسئلة تحتوي على تلميحات بسيطة موجِّهة مساعدة، وجميعها منضبطة بالحركات ضبطًا تامًّا صحيحًا.",
-  "عناية تامة بعلامات الترقيم، ومراعاة البنية الصرفية والتركيبية الصحيحة والسياق السليم؛ فلا تصنع قطعة أفكارها أو جملها منفصلة أو غير مترابطة أو غير منسجمة.",
-  "الاهتمام بالقيم الإسلامية والأخلاق الطيبة في جميع الأسئلة والقطع والنصوص."
-];
   function gzBuildScript(opts, reqs){
     const L = [];
     L.push("أنت خبير في اللغة العربية والنحو والإعراب، وتعدّ مواد تعليمية للطلاب.");
@@ -13058,7 +13106,7 @@ let __rcQ = null;
     document.getElementById("solveSubmit").style.display="none";
   }
 
-  function doSubmit(isAuto){
+  async function doSubmit(isAuto){
     // إذا كان هذا اختبارًا محدد المدة وانتهت مدته فعليًا (ولم يكن هذا هو الإرسال الإجباري
     // نفسه الذي يشغّله المؤقّت)، يُمنع الإرسال اليدوي المتأخر حتى لو تم النقر
     if(!isAuto && model.testMode && model.testDuration){
@@ -13213,6 +13261,12 @@ let __rcQ = null;
         return s + 1;
       }, 0), date:new Date().toLocaleDateString("ar-EG"), details, pendingEssays
     };
+    /* تصحيح الخادم: الدرجة والتفاصيل تأتي من الخادم ولا يوثَق بما حُسب محليًا */
+    if(SERVER_EXAM && Backend.on()){
+      const __b = document.getElementById("solveSubmit"); if(__b) __b.disabled = true;
+      try{ const __srv = await Backend.submitExam(model.id, examWire(model, answers)); Object.assign(newResult, __srv.result); }
+      catch(e){ if(__b) __b.disabled = false; msgEl.className = "msg show err"; msgEl.textContent = "تعذّر إرسال الحل إلى الخادم: " + ((e && e.message) || "") + " — حاول مرة أخرى."; return; }
+    }
     if(existing){ Object.assign(existing, newResult); }
     else { DB.results.push(newResult); }
     saveDB();
@@ -13906,10 +13960,10 @@ function aiBuildScript(S){
   on.forEach((t,ti)=>{
     const c = S.types[t.k];
     L.push((ti+1) + ") [" + t.label + "]");
-    L.push("   - عدد الأسئلة من هذا النمط: " + c.count + ".");
+    if(!(t.k === "grammar")) L.push("   - عدد الأسئلة من هذا النمط: " + c.count + ".");
     L.push("   - موضوع السؤال: " + (c.topic || "(غير محدد — استنبطه كما في الخطوة الخامسة)") + ".");
-    const titles = (c.titles || []).slice(0, c.count).map((x,i)=>x ? ("عنوان " + t.label + " " + (AI_ORD[i] || (i+1)) + ": " + x) : "").filter(Boolean);
-    if(c.count > 1 && titles.length) titles.forEach(x=>L.push("   - " + x + "."));
+    const titles = (c.titles || []).slice(0, (t.k === "grammar" && c.passageFile) ? 1 : c.count).map((x,i)=>x ? ("عنوان " + t.label + " " + (AI_ORD[i] || (i+1)) + ": " + x) : "").filter(Boolean);
+    if((c.count > 1 || t.k === "grammar") && titles.length) titles.forEach(x=>L.push("   - " + x + "."));
     if(t.k === "spellaudio"){
       const ph = AI_SPELL_PHEN.filter((p,i)=>c.phen && c.phen[i]);
       if(c.otherPhenOn && c.otherPhen) c.otherPhen.split(/[،,\n]+/).map(s=>s.trim()).filter(Boolean).forEach(s=>ph.push(s));
@@ -14062,9 +14116,9 @@ function renderAICreateWindow(view, role){
       <label style="display:flex;align-items:center;gap:8px;font-weight:800;cursor:pointer;"><input type="checkbox" data-p="types.${t.k}.on" data-redraw="1" ${c.on?"checked":""}> ➕ إضافة ${t.label}</label>`;
     if(c.on){
       h += `<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:8px;">
-        <span>${t.k==="grammar" ? "عدد القطع" : (t.k==="reading" ? "عدد القطع" : "عدد الأسئلة من هذا النمط")}: ${stepper("types."+t.k+".count", c.count)}</span>
+        ${t.k==="grammar" ? "" : `<span>${t.k==="reading" ? "عدد القطع" : "عدد الأسئلة من هذا النمط"}: ${stepper("types."+t.k+".count", c.count)}</span>`}
         <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:220px;">موضوع السؤال <input type="text" data-p="types.${t.k}.topic" value="${regEsc(c.topic)}" style="flex:1;"></label></div>`;
-      if(c.count > 1){
+      if(c.count > 1 && t.k !== "grammar"){
         h += `<details style="margin-top:6px;"><summary style="cursor:pointer;font-size:13px;">عناوين الأسئلة المتكررة (اختياري)</summary><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;margin-top:6px;">` +
           Array.from({length:c.count}, (_,i)=>`<label style="display:flex;align-items:center;gap:6px;font-size:13px;">عنوان ${t.label} ${AI_ORD[i]||(i+1)} <input type="text" data-p="types.${t.k}.titles.${i}" value="${regEsc(c.titles[i]||"")}" style="flex:1;"></label>`).join("") + `</div></details>`;
       }
@@ -14074,13 +14128,18 @@ function renderAICreateWindow(view, role){
           `</div><label style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" data-p="types.spellaudio.otherPhenOn" data-redraw="1" ${c.otherPhenOn?"checked":""}> أخرى</label>${c.otherPhenOn ? `<input type="text" data-p="types.spellaudio.otherPhen" value="${regEsc(c.otherPhen)}" placeholder="اكتب ظواهر أخرى (افصل بينها بفاصلة «،»)" style="width:100%;margin-top:4px;">` : ""}</div>`;
       }
       if(t.k === "grammar"){
-        h += `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
-          <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-p="types.grammar.passageFile" data-redraw="1" ${c.passageFile?"checked":""}> قطع النحو مرفقة في ملف</label>
-          <label style="display:flex;gap:6px;align-items:center;"><input type="checkbox" data-p="types.grammar.reqFile" data-redraw="1" ${c.reqFile?"checked":""}> المطلوبات مرفقة في ملف</label>
-          ${c.reqFile ? "" : `<span>عدد المطلوبات في كل قطعة: ${stepper("types.grammar.reqPer", c.reqPer)}</span>`}</div>`;
+        const box = "display:flex;gap:6px;align-items:center;";
+        h += `<div style="margin-top:8px;display:grid;gap:8px;">
+          <label style="${box}"><input type="checkbox" data-p="types.grammar.passageFile" data-redraw="1" ${c.passageFile?"checked":""}> 1) قطع النحو مرفقة في ملف</label>
+          <label style="${box}"><input type="checkbox" data-p="types.grammar.reqFile" data-redraw="1" ${c.reqFile?"checked":""}> 2) المطلوبات مرفقة في ملف</label>
+          ${c.passageFile ? "" : `<div>3) عدد قطع النحو (إن كنت تريدني توليدها): ${stepper("types.grammar.count", c.count)}</div>`}
+          ${c.reqFile ? "" : `<div>4) عدد المطلوبات في كل قطعة (إن كنت تريدني توليدها): ${stepper("types.grammar.reqPer", c.reqPer)}</div>`}`;
+        const nT = c.passageFile ? 1 : c.count;
+        h += `<div><b>5) عنوان القطعة المطلوبة</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px;margin-top:4px;">` +
+          Array.from({length:nT}, (_,k)=>`<label style="${box}font-size:13px;">${nT>1 ? "عنوان القطعة " + (AI_ORD[k]||(k+1)) : "عنوان القطعة"} <input type="text" data-p="types.grammar.titles.${k}" value="${regEsc(c.titles[k]||"")}" placeholder="اكتبه بنفسك (اختياري)" style="flex:1;"></label>`).join("") + `</div></div></div>`;
         if(!c.reqFile){
-          h += `<div style="margin-top:8px;"><b>المطلوبات من القطعة</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 10px;margin-top:4px;">` +
-            GZ_PRESET_REQS.map((p,i)=>`<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" data-p="types.grammar.reqs.${i}" ${c.reqs[i]?"checked":""}> <span>${regEsc(p)}</span></label>`).join("") +
+          h += `<div style="margin-top:8px;"><b>6) المطلوبات من القطعة</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:4px 10px;margin-top:4px;">` +
+            GZ_PRESET_REQS.map((p,k)=>`<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" data-p="types.grammar.reqs.${k}" ${c.reqs[k]?"checked":""}> <span>${regEsc(p)}</span></label>`).join("") +
             `</div><label style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" data-p="types.grammar.otherReqOn" data-redraw="1" ${c.otherReqOn?"checked":""}> أخرى</label>${c.otherReqOn ? `<input type="text" data-p="types.grammar.otherReq" value="${regEsc(c.otherReq)}" placeholder="اكتب مطلوبات أخرى (افصل بينها بفاصلة «،»)" style="width:100%;margin-top:4px;">` : ""}</div>`;
         }
       }
@@ -14116,7 +14175,7 @@ function renderAICreateWindow(view, role){
     </div>
     <h3>نوعية الأسئلة وعددها</h3>
     ${AI_TYPES.map(typeRow).join("")}
-    <div class="toolbar" style="margin-top:14px;"><button class="primary-btn" id="aiMake" style="width:auto;padding:12px 30px;">⚙️ صناعة السكريبت المطلوب</button></div>
+    <div class="toolbar" style="margin-top:14px;"><button class="primary-btn" id="aiMake" style="width:auto;padding:12px 30px;">⚙️ صناعة السكريبت المطلوب</button>${(AI_DIRECT && Backend.on()) ? `<button class="primary-btn" id="aiDirect" style="width:auto;padding:12px 30px;background:#6a1b9a;">⚡ توليد مباشر (عبر الخادم)</button>` : ""}</div>
     <div id="aiOut" style="display:${scriptText?"block":"none"};margin-top:12px;">
       <textarea id="aiText" rows="16" readonly style="width:100%;direction:rtl;">${regEsc(scriptText)}</textarea>
       <div class="toolbar" style="gap:8px;margin-top:6px;flex-wrap:wrap;">
@@ -14159,6 +14218,18 @@ function renderAICreateWindow(view, role){
       if(!AI_TYPES.some(t=>S.types[t.k].on)){ alert("اختر نمط أسئلة واحدًا على الأقل."); return; }
       scriptText = aiBuildScript(S); draw();
       const o = document.getElementById("aiOut"); if(o) o.scrollIntoView({ behavior:"smooth", block:"start" });
+    });
+    const dir = view.querySelector("#aiDirect");
+    if(dir) dir.addEventListener("click", async ()=>{
+      if(!S.term || !S.grade || !S.subject){ alert("حدّد الفصل الدراسي والصف والمادة أولًا."); return; }
+      if(!AI_TYPES.some(t=>S.types[t.k].on)){ alert("اختر نمط أسئلة واحدًا على الأقل."); return; }
+      const m = view.querySelector("#aiImpMsg"); dir.disabled = true; const old = dir.textContent; dir.textContent = "جارٍ التوليد…";
+      try{
+        const j = await Backend.aiGenerate(S);                       // المفتاح السري في الخادم فقط؛ الواجهة ترسل مواصفات لا نصًا حرًّا
+        view.querySelector("#aiImpText").value = JSON.stringify(j); m.className = "msg show ok"; m.textContent = "تم التوليد. راجع الرد ثم اضغط «إنشاء من الرد» ليُحفظ مسودة.";
+        view.querySelector("#aiImpText").scrollIntoView({ behavior:"smooth", block:"center" });
+      }catch(e){ m.className = "msg show err"; m.textContent = (e && e.message) || "تعذّر التوليد"; }
+      finally{ dir.disabled = false; dir.textContent = old; }
     });
     const cp = view.querySelector("#aiCopy");
     if(cp){
@@ -14210,6 +14281,19 @@ function renderAICreateWindow(view, role){
 
 /* ===== إتقان المهارات (مرحلة 4 — بلا تغيير في شكل البيانات): يُحسب من نتائج الطلاب الحالية (details) ===== */
 /* ===== كلمة مرور المشرف العام: تغيير آمن من داخل المنصة (لأن الحساب المدمج لا يملك نافذة ملف شخصي) ===== */
+/* ===== مزامنة صلاحيات المعلمين مع الخادم (مدير المؤسسة): الخادم يحتفظ بإسناد كل معلم ولا يثق بسجله المحلي ===== */
+function renderScopeSyncWindow(view, role){
+  const on = STAFF_API && Backend.on();
+  view.innerHTML = `<h2>مزامنة صلاحيات المعلمين 🔄</h2>
+  <p class="sub">يحفظ الخادم الصفوف والفصول والمواد المسندة لكل معلم/منسق، ومنها يحدّد ما يراه من بيانات الطلاب. اضغط الزر بعد أي تعديل في الإسناد.</p>
+  ${on ? "" : '<div class="msg show err">الميزة مغلقة حاليًا (STAFF_API / BACKEND_URL). لا يتغير شيء قبل تفعيلها.</div>'}
+  <button class="primary-btn" id="ssGo" style="width:auto;padding:10px 24px;" ${on ? "" : "disabled"}>مزامنة الآن</button><div class="msg" id="ssMsg"></div>`;
+  const msg = view.querySelector("#ssMsg");
+  view.querySelector("#ssGo").addEventListener("click", async ()=>{
+    try{ const r = await Backend.syncScopes(session.orgId, true); msg.className = "msg show ok"; msg.textContent = "تمت المزامنة: " + r.created + " إسناد محدَّث."; try{ Audit.log("scope_sync", String(r.created)); }catch(e){} }
+    catch(e){ msg.className = "msg show err"; msg.textContent = (e && e.message) || "تعذّرت المزامنة"; }
+  });
+}
 function renderAdminPasswordWindow(view, role){
   const ok = role === "admin" && session && session.user && session.user.builtin;
   view.innerHTML = `<h2>كلمة مرور المشرف العام 🔐</h2>
@@ -17492,6 +17576,14 @@ function renderParentsWindow(view, role){
 
 /* ملاحظة: renderParentScores مدمجة مباشرة في مكانها الأصلي داخل الملف الرئيسي (تدعم تعدد الأبناء). */
 
+
+/* ارتفاع الشريط العلوي الفعلي يتغير (التفاف الأزرار/شريط البيئة التجريبية): نقيسه ونعرضه كمتغير CSS ليبقى الشريطان الثابتان تحته لا خلفه */
+(function(){
+  const set = ()=>{ const tb = document.querySelector(".topbar"); if(tb && tb.offsetHeight) document.documentElement.style.setProperty("--tb-h", tb.offsetHeight + "px"); };
+  window.addEventListener("resize", set);
+  const hook = ()=>{ const tb = document.querySelector(".topbar"); if(!tb) return setTimeout(hook, 500); set(); try{ new ResizeObserver(set).observe(tb); }catch(e){} };
+  hook();
+})();
 </script>
 <script>
 /* =====================================================================
