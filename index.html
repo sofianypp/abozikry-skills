@@ -9,7 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%D9%85%D9%8A%D8%A9%20%7C%20Abozikry%20Skills%22%2C%20%22short_name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22dir%22%3A%20%22rtl%22%2C%20%22lang%22%3A%20%22ar%22%2C%20%22background_color%22%3A%20%22%23ffffff%22%2C%20%22theme_color%22%3A%20%22%231a73e8%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2000/svg%2522%2520viewBox%253D%25220%25200%2520192%2520192%2522%253E%253Crect%2520width%253D%2522192%2522%2520height%253D%2522192%2522%2520rx%253D%252236%2522%2520fill%253D%2522%25231a73e8%2522/%253E%253Ctext%2520x%253D%252296%2522%2520y%253D%2522128%2522%2520font-size%253D%2522110%2522%2520text-anchor%253D%2522middle%2522%2520fill%253D%2522%2523fff%2522%2520font-family%253D%2522sans-serif%2522%253E%25D8%25A3%253C/text%253E%253C/svg%253E%22%2C%20%22sizes%22%3A%20%22any%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%22%7D%5D%7D">
 <meta name="theme-color" content="#1a73e8">
-<meta name="app-version" content="20261130.0016">
+<meta name="app-version" content="20261208.2105">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover">
 <title>منصة أنت ونحن التعليمية | Abozikry Skills</title>
 <meta name="description" content="منصة أنت ونحن التعليمية (Abozikry Skills): منصة عربية للمعلمين والطلاب وأولياء الأمور، فيها نماذج واختبارات إلكترونية وشروح تفاعلية وحصص مباشرة وتدريب على المهارات اللغوية ومتابعة تقدّم الطلاب.">
@@ -995,6 +995,28 @@
 .lvr-dictlist{ flex:0 0 auto; background:#fff; border:2px solid var(--ink,#111); border-radius:10px; padding:8px; max-height:30vh; overflow:auto; }
 .lvr-dl-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
 #saBoardOverlay .sab-name[readonly]{ pointer-events:none; }
+
+/* ===== الحضور والغياب في الحصة المباشرة والإملاء الجماعي ===== */
+.lv-pa-tabs{ display:flex; gap:6px; margin:6px 0; }
+.lv-pa-tabs .chip-btn{ flex:1 1 0; justify-content:center; font-weight:800; }
+.lv-pa-tabs .chip-btn b{ display:inline-block; min-width:1.6em; padding:0 5px; margin-inline-start:4px; border-radius:999px; background:rgba(0,0,0,.08); }
+#saBoardOverlay .ld-body{ flex:1 1 auto; min-height:0; display:flex; gap:10px; }
+#saBoardOverlay .ld-main{ flex:1 1 auto; min-width:0; min-height:0; display:flex; flex-direction:column; gap:10px; }
+#saBoardOverlay .ld-main .sab-grid{ flex:1 1 auto; min-height:0; }
+#saBoardOverlay .ld-side{ flex:0 0 230px; min-height:0; display:flex; flex-direction:column; background:#fff; border:2px solid var(--ink); border-radius:12px; padding:8px; }
+#saBoardOverlay.ld-side-hidden .ld-side{ display:none; }
+#saBoardOverlay .ld-side-list{ flex:1 1 auto; overflow:auto; display:flex; flex-direction:column; gap:4px; }
+#saBoardOverlay .ld-srow{ display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 8px; border-radius:8px; background:#f4f6f5; font-weight:700; font-size:14px; }
+#saBoardOverlay .ld-srow.ok{ background:#d8f3e3; } #saBoardOverlay .ld-srow.bad{ background:#fde2e0; }
+#saBoardOverlay .ld-srow.off{ opacity:.8; } #saBoardOverlay .ld-srow.off small{ color:#c62828; }
+@media (max-width:700px){ #saBoardOverlay .ld-side{ position:absolute; top:60px; bottom:10px; left:10px; z-index:5; width:min(240px,70vw); box-shadow:0 6px 24px rgba(0,0,0,.25); } }
+/* مساحة الكلمة الصحيحة عند الطالب: محجوزة دائمًا، وتملؤها الكلمة بخط كبير عند ظهورها للمخطئ فقط */
+#saBoardOverlay .ls-panel .sab-text{ min-height:0; }
+#saBoardOverlay .ls-ans{ flex:1 1 0; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; border:2px dashed #b9c4bf; border-radius:10px; background:#fafcfb; }
+#saBoardOverlay .ls-ans .ls-ans-ph{ color:#9aa6a0; font-size:13px; font-weight:700; text-align:center; padding:4px; }
+#saBoardOverlay .ls-ans.on{ border:2.5px solid #1e8e4e; background:#e9f8ef; }
+#saBoardOverlay .ls-ans .ls-ans-w{ color:#1e8e4e; font-weight:900; line-height:1.15; white-space:nowrap; }
+.lv-side .lv-pa-tabs{ margin:2px 10px 6px; }
 </style>
 <style id="a11yBasics">
 /* سهولة الوصول (بند 2.16): مؤشر تركيز واضح للوحة المفاتيح، واحترام تفضيل تقليل الحركة */
@@ -2027,7 +2049,32 @@ const Backend = {
   submitExam(modelId, answers){ return this.call("POST", "/api/exam/submit", { modelId, answers }); },
   staffUserData(){ return this.call("GET", "/api/staff/userdata"); },
   syncScopes(orgId, overwrite){ return this.call("POST", "/api/org/" + encodeURIComponent(orgId) + "/scopes/backfill" + (overwrite ? "?overwrite=1" : "")); },
-  aiGenerate(spec){ return this.call("POST", "/api/ai/generate", { spec }); }
+  aiGenerate(spec){ return this.call("POST", "/api/ai/generate", { spec }); },
+  /* إيقاظ الخادم المجاني مبكرًا (ينام بعد ربع ساعة من الخمول ويحتاج نحو دقيقة ليستيقظ): طلب خفيف بلا هوية ولا بيانات */
+  warm(maxMs){
+    if(!this.on()) return Promise.resolve(false);
+    const now = Date.now(); if(this._warmP && now - (this._warmAt||0) < 240000) return this._warmP;
+    this._warmAt = now;
+    const url = BACKEND_URL.replace(/\/$/, "") + "/health", until = now + (maxMs || 80000);
+    this._warmP = (async ()=>{
+      while(Date.now() < until){
+        try{ const c = new AbortController(), t = setTimeout(()=>c.abort(), 20000); const r = await fetch(url, { cache:"no-store", credentials:"omit", signal:c.signal }); clearTimeout(t); if(r.ok){ this._awakeAt = Date.now(); return true; } }catch(e){}
+        await new Promise(r=>setTimeout(r, 3000));
+      }
+      return false;
+    })();
+    return this._warmP;
+  },
+  /* رسالة عربية مفهومة لكل خطأ في التوليد بدل «خطأ في الخادم» العامة */
+  aiErrText(e){
+    const st = e && e.status, m = (e && e.message) || "";
+    if(!st) return "تعذّر الوصول إلى الخادم (الشبكة أو الخادم في طور الاستيقاظ). أعد الضغط بعد دقيقة.";
+    if(st === 401) return "انتهت جلسة الدخول. سجّل الخروج ثم الدخول من جديد ثم أعد المحاولة.";
+    if(st === 403 || st === 429 || st === 400) return m || "رُفض الطلب.";
+    if(st === 504) return "تأخر مزوّد الذكاء الاصطناعي في الرد. قلّل عدد الأسئلة أو أعد المحاولة بعد قليل.";
+    if(st === 503) return (m && m !== "خطأ في الخادم") ? m : "مزوّد الذكاء الاصطناعي مزدحم الآن. أعد المحاولة بعد دقيقة.";
+    return (m && m !== "خطأ في الخادم" && !/^خطأ \d+$/.test(m)) ? m : "تعذّر التوليد هذه المرة (خطأ مؤقت في الخادم أو المزوّد). أعد المحاولة.";
+  }
 };
 /* أعلام المراحل (كلها مغلقة افتراضيًا؛ لا يتغير شيء حتى تفعّلها بعد التجربة على بيئة تجريبية):
    SERVER_EXAM: تصحيح الاختبار على الخادم (يتطلب BACKEND_URL)   |   STAFF_API: المعلم/المنسق يقرأ بياناته من الخادم المقيَّد بإسناده
@@ -2956,6 +3003,15 @@ const RealAuth = (function(){
       try{ if(user.updateProfile) await user.updateProfile({ displayName:(orgId||"")+"|"+role }); }catch(e){}
     await firebaseDB.ref("registrations/"+user.uid).set({ u:uh, role, orgId:orgId||"", rec:JSON.parse(JSON.stringify(rec)), at:TS() });
     }catch(e){ await signOut(); return { ok:false, code:(e && e.code) || "write-failed" }; }
+    /* فشل التفعيل الفوري: نطلب من الخادم تفعيل الطالب الآن (يتحقق بنفسه من الشروط) بدل انتظار دخول مدير المؤسسة */
+    if(role==="student" && orgId && typeof Backend!=="undefined" && Backend.on()){
+      try{
+        await Promise.race([Backend.warm(60000), new Promise(r=>setTimeout(r, 60000))]);
+        const j = await Promise.race([Backend.call("POST", "/api/register/finalize"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("timeout")), 30000))]);
+        if(j && j.ok){ await signOut(); return { ok:true, uid:user.uid, instant:true }; }
+        console.info("[تسجيل] بقي الطلب للاعتماد:", j && j.why);
+      }catch(e){ console.warn("[تسجيل] تعذّر التفعيل عبر الخادم:", e && e.message); }
+    }
     await signOut();
     return { ok:true, uid:user.uid };
   }
@@ -5045,6 +5101,7 @@ async function submitRegistration(){
 
     if(STRICT){                              // المرحلة 2: التسجيل ينشئ حسابًا حقيقيًا وطلبًا بانتظار اعتماد المشرف
       if(regRole==="parent"){ const cu = val("regChild"); if(!cu){ setRegMsg("اكتب اسم مستخدم الطالب."); return; } extra = { childUsername: cu }; }
+      setRegMsg("⏳ جارٍ إنشاء حسابك وتفعيله… قد يستغرق ذلك حتى دقيقة، لا تغلق الصفحة.", "ok");
       const res = await strictRegister({ username, password, role:regRole, orgId:regOrgId, institution, stage, extra });
       if(!res.ok){ setRegMsg(res.msg); return; }
       regRateNote(); closeOverlay("registerOverlay"); clearMsg();
@@ -5371,6 +5428,7 @@ function buildSidenav(role){
     if(i===0){ b.classList.add("active"); renderView(role,key); }
   });
   try{ if(window.LIVE) LIVE.boot(role); }catch(e){}
+  try{ if(AI_DIRECT && ["teacher","coordinator","orgadmin"].includes(role)) Backend.warm(80000); }catch(e){}   // الخادم يستيقظ أثناء تصفح المعلم
 try{ if(!window.__previewing) Audit.log("login", role); }catch(e){}
 }
 function selectNav(role,key,btn){
@@ -11992,11 +12050,14 @@ function normalizeSpellAnswer(s){
 /* ===================== الإملاء السماعي الجماعي =====================
    يُعرض على سبورة ذكية/شاشة كبيرة: من 2 إلى 4 طلاب يكتبون في الوقت نفسه؛ لكل طالب مربع نص خاص ولوحة مفاتيح
    عربية خاصة أسفله (أزرار مستقلة تعمل باللمس المتعدد). لا يتعارض مع حل الطالب الفردي ولا يؤثر في درجته. */
-const SAB_ROWS = [      // 3 صفوف للحروف (12 مفتاحًا في كل صف)
-  ["ض","ص","ث","ق","ف","غ","ع","ه","خ","ح","ج","د"],
-  ["ش","س","ي","ب","ل","ا","ت","ن","م","ك","ط","ئ"],
-  ["ء","ؤ","ر","ى","ة","و","ز","ظ","ذ","أ","إ","آ"]
+/* 3 صفوف للحروف بالترتيب الذي طلبه المعلم (أول حرف في كل صف يظهر يمينًا).
+   حروف الهمزة (إ أ ئ آ) أُلحقت بنهايات الصفوف (يسارًا) لأن كلمات الإملاء تحتاجها؛ ليكتمل كل صف 12 مفتاحًا. */
+const SAB_ROWS = [
+  ["ج","ح","خ","ه","ع","غ","ف","ق","ث","ص","ض","إ"],
+  ["ط","ك","م","ن","ت","ا","ل","ب","ي","س","ش","أ"],
+  ["د","ظ","ز","و","ة","ى","ر","ؤ","ء","ذ","ئ","آ"]
 ];
+const SAB_LABEL = ch=>ch==="ه" ? "هـ" : ch;      // الهاء تُعرض «هـ» وتُكتب «ه»
 // صف الحركات: الفتحة وتنوين الفتح (fath) خط أسفلهما، والكسرة وتنوين الكسر (kasr) خط فوقهما، فلا يلتبسان
 const SAB_MARKS = [
   { ch:"\u064E", cls:"fath", t:"فتحة" }, { ch:"\u064F", cls:"damm", t:"ضمة" }, { ch:"\u0650", cls:"kasr", t:"كسرة" },
@@ -12166,7 +12227,7 @@ function openSpellBoard(q, noCheck, list, startIdx){
       };
       SAB_ROWS.forEach((r,ri)=>{
         const row = document.createElement("div"); row.className = "sab-row";
-        r.forEach(ch=>row.appendChild(mk(ch, "", ()=>add(ch))));
+        r.forEach(ch=>row.appendChild(mk(SAB_LABEL(ch), "", ()=>add(ch))));
         kb.appendChild(row);
       });
       const mrow = document.createElement("div"); mrow.className = "sab-row";
@@ -14226,16 +14287,26 @@ function renderAICreateWindow(view, role){
       const o = document.getElementById("aiOut"); if(o) o.scrollIntoView({ behavior:"smooth", block:"start" });
     });
     const dir = view.querySelector("#aiDirect");
+    if(dir){ try{ Backend.warm(80000); }catch(e){} }           // إيقاظ الخادم بمجرد فتح النافذة، فيكون جاهزًا عند الضغط
     if(dir) dir.addEventListener("click", async ()=>{
       if(!S.term || !S.grade || !S.subject){ alert("حدّد الفصل الدراسي والصف والمادة أولًا."); return; }
       if(!AI_TYPES.some(t=>S.types[t.k].on)){ alert("اختر نمط أسئلة واحدًا على الأقل."); return; }
-      const m = view.querySelector("#aiImpMsg"); dir.disabled = true; const old = dir.textContent; dir.textContent = "جارٍ التوليد…";
+      const m = view.querySelector("#aiImpMsg"); dir.disabled = true; const old = dir.textContent;
+      const t0 = Date.now(); let phase = "جارٍ تجهيز الخادم…";
+      const tick = setInterval(()=>{ const sec = Math.round((Date.now()-t0)/1000); dir.textContent = phase + " " + sec + " ث"; m.className = "msg show"; m.textContent = phase + " (" + sec + " ثانية) — لا تغلق الصفحة؛ التوليد يستغرق عادة بين نصف دقيقة ودقيقتين."; }, 1000);
       try{
-        const j = await Backend.aiGenerate(S);                       // المفتاح السري في الخادم فقط؛ الواجهة ترسل مواصفات لا نصًا حرًّا
-        view.querySelector("#aiImpText").value = JSON.stringify(j); m.className = "msg show ok"; m.textContent = "تم التوليد. راجع الرد ثم اضغط «إنشاء من الرد» ليُحفظ مسودة.";
+        await Backend.warm(80000);                                   // إن كان الخادم نائمًا نوقظه أولًا بدل أن يفشل الطلب
+        phase = "جارٍ التوليد…";
+        let j = null, lastErr = null;
+        for(let a = 0; a < 2 && !j; a++){                            // محاولة ثانية تلقائية للأخطاء المؤقتة فقط
+          try{ j = await Backend.aiGenerate(S); }                    // المفتاح السري في الخادم فقط؛ الواجهة ترسل مواصفات لا نصًا حرًّا
+          catch(e){ lastErr = e; const st = e && e.status; if(a === 0 && (!st || st === 502 || st === 503 || st === 504)){ phase = "إعادة المحاولة تلقائيًا…"; await new Promise(r=>setTimeout(r, 4000)); continue; } break; }
+        }
+        if(!j) throw lastErr;
+        view.querySelector("#aiImpText").value = JSON.stringify(j); m.className = "msg show ok"; m.textContent = "تم التوليد في " + Math.round((Date.now()-t0)/1000) + " ثانية. راجع الرد ثم اضغط «إنشاء من الرد» ليُحفظ مسودة.";
         view.querySelector("#aiImpText").scrollIntoView({ behavior:"smooth", block:"center" });
-      }catch(e){ m.className = "msg show err"; m.textContent = (e && e.message) || "تعذّر التوليد"; }
-      finally{ dir.disabled = false; dir.textContent = old; }
+      }catch(e){ m.className = "msg show err"; m.textContent = Backend.aiErrText(e); }
+      finally{ clearInterval(tick); dir.disabled = false; dir.textContent = old; }
     });
     const cp = view.querySelector("#aiCopy");
     if(cp){
@@ -17636,12 +17707,24 @@ function me(){ return (session && session.user && session.user.username) || "م�
 function isTeacherRole(){ return session && session.role && session.role!=="student"; }
 
 /* ---------- الجمهور ---------- */
+/* مطابقة الأسماء بعد التطبيع (مسافات مكررة/محارف خفية/اختلاف ترميز) حتى لا يُحرم طالب من الدعوة بسبب فرق غير مرئي في اسمه */
+function nameKey(x){
+  let v = String(x==null?"":x);
+  try{ if(typeof Sec!=="undefined" && Sec.norm) return String(Sec.norm(v)); }catch(e){}
+  try{ v = v.normalize("NFKC"); }catch(e){}
+  return v.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640]/g,"").replace(/\s+/g," ").trim().toLowerCase();
+}
 function targetMatches(t, u){
   if(!t || !u) return false;
-  const g = String(u.grade||""), c = String(u.cls==null?"":u.cls);
-  if(t.mode==="grade") return g===String(t.grade);
-  if(t.mode==="class") return g===String(t.grade) && (t.classes||[]).map(String).includes(c);
-  if(t.mode==="students") return (t.students||[]).map(x=>String(x).trim()).includes(String(u.username||"").trim());
+  const g = String(u.grade||"").trim(), c = String(u.cls==null?"":u.cls).trim();
+  if(t.mode==="grade") return g===String(t.grade).trim();
+  if(t.mode==="class") return g===String(t.grade).trim() && (t.classes||[]).map(x=>String(x).trim()).includes(c);
+  if(t.mode==="students"){
+    const me0 = nameKey(u.username);
+    if(me0 && (t.students||[]).some(x=>nameKey(x)===me0)) return true;
+    /* فصل اختاره المعلم كاملًا: يدخله كل طلابه حتى من لم يظهر بعد في قائمة المعلم (تسجيل جديد/بيانات لم تتزامن) */
+    if(g && Array.isArray(t.gc) && t.gc.map(String).includes(g+"|"+c)) return true;
+  }
   return false;
 }
 function targetText(t){
@@ -17736,6 +17819,7 @@ async function openStage(sid, asTeacher, pre){
     <div class="lv-body">
       ${ST.teacher ? `<aside class="lv-side">
         <h3>👥 المشاركون في الحصة</h3>
+        <div class="lv-pa-tabs" id="lvPaTabs"><button type="button" class="chip-btn accent" data-pa="in">✅ الحاضرون <b id="lvPaIn">0</b></button><button type="button" class="chip-btn" data-pa="out">🚫 الغائبون <b id="lvPaOut">0</b></button></div>
         <div class="lv-tools">
           <button class="chip-btn" id="lvAllOn">✋ منح الجميع</button>
           <button class="chip-btn" id="lvAllOff">⛔ سحب من الجميع</button>
@@ -17762,7 +17846,7 @@ async function openStage(sid, asTeacher, pre){
   }, 400));
   if(ST.teacher){
     bindTeacherUi();
-    ST.timers.push(setInterval(()=>{ try{ root().child("active/"+sid+"/ts").set(TS()); }catch(e){} }, 30000));
+    startBeat(sid);
   } else {
     q("#lvLeave", ov).addEventListener("click", ()=>{ LEFT.add(sid); closeStage(); });
   }
@@ -17795,6 +17879,23 @@ function bindFullscreen(){
 /* المعلم: عند انقطاعه (إغلاق المتصفح/الخروج) تُسجَّل لحظة الغياب في الخادم؛ وإن لم يعد خلال المهلة تنتهي الحصة للجميع.
    المهلة تسمح بتحديث الصفحة (Refresh) دون إنهاء الحصة. */
 const GRACE_MS = 25000;
+/* نبض المعلم: يعمل ما دامت للمعلم حصة مفتوحة (حتى بعد «تصغير» نافذة الحصة)، ويمحو أي طابع «انقطاع» متأخر.
+   سبب الطرد القديم: كان الخادم يكتب طابع الانقطاع من الاتصال القديم بعد أن يعود المعلم باتصال جديد، فيبقى الطابع
+   فيُخرَج الطلاب بعد 25 ثانية ويُطرد كل من يعيد الانضمام، وتختفي دعوة الانضمام. الآن لا يُخرَج الطالب إلا بإنهاء صريح للحصة. */
+const BEAT_MS = 15000, PILL_STALE_MS = 20*60000, WIN_STALE_MS = 60*60000, AUTO_END_MS = 3*3600000;
+const BEAT = { t:null, sids:new Set() };
+function beatOnce(){
+  const R = root(); if(!R || !BEAT.sids.size) return;
+  BEAT.sids.forEach(sid=>{
+    R.child("s/"+sid+"/ctl/status").get().then(st=>{
+      if(st.val()!=="open"){ BEAT.sids.delete(sid); if(!BEAT.sids.size){ clearInterval(BEAT.t); BEAT.t = null; } return; }
+      return R.update({ ["active/"+sid+"/ts"]:TS(), ["active/"+sid+"/hb"]:TS(), ["active/"+sid+"/off"]:null, ["s/"+sid+"/ctl/off"]:null });
+    }).catch(()=>{});
+  });
+}
+function startBeat(sid){ if(!sid) return; BEAT.sids.add(sid); if(!BEAT.t) BEAT.t = setInterval(beatOnce, BEAT_MS); beatOnce(); }
+function stopBeat(sid){ BEAT.sids.delete(sid); if(!BEAT.sids.size && BEAT.t){ clearInterval(BEAT.t); BEAT.t = null; } }
+function sessAge(s){ const t = Number(s && (s.hb || s.ts)) || 0; return t ? (now() - t) : 0; }
 function watchTeacherPresence(){
   const conn = db().ref(".info/connected");
   const h = conn.on("value", s=>{
@@ -18224,9 +18325,10 @@ function attachListeners(){
     if(!ST.teacher && ST.ctlSeen && prevLock !== ST.scLock) toast(ST.scLock ? "🔒 أوقف المعلم تمرير الشاشة عند الطلاب" : "📜 سمح المعلم بتمرير الشاشة");
     ST.ctlSeen = true;
     if(!ST.teacher){
-      if(c.off && !ST.offTimer){
-        ST.offTimer = setTimeout(()=>{ ST && (toast("غادر المعلم الحصة المباشرة فانتهت"), closeStage(true)); }, GRACE_MS);
-      } else if(!c.off && ST.offTimer){ clearTimeout(ST.offTimer); ST.offTimer = null; }
+      /* انقطاع المعلم لا يُخرج الطالب أبدًا؛ تظهر عبارة تطمين فقط وتختفي بعودته. الخروج يكون بإنهاء المعلم الصريح للحصة */
+      let bn = q("#lvTOff", ST.ov);
+      if(c.off){ if(!bn){ bn = document.createElement("div"); bn.id = "lvTOff"; bn.style.cssText = "position:absolute;top:52px;left:50%;transform:translateX(-50%);z-index:30;background:#fff3cd;color:#7a5b00;border:1.5px solid #e0b000;border-radius:999px;padding:5px 14px;font-weight:800;font-size:13px;"; bn.textContent = "⏳ اتصال المعلم متقطع لحظيًا… ابقَ في الحصة"; ST.ov.appendChild(bn); } }
+      else if(bn) bn.remove();
     }
     const ep = Number(c.epoch)||0;
     if(ep !== ST.epoch){ ST.epoch = ep; ST.mine.clear(); renderContent(); listenEvents(); if(!ST.teacher) toast("أعاد المعلم ضبط المحتوى"); }
@@ -18243,6 +18345,15 @@ function announcePresence(){
   const pr = ST.ref.child("p/"+ST.key);
   pr.set({ n:ST.name, g:u.grade||"", cls:u.cls==null?"":String(u.cls), on:true, ts:TS() });
   try{ pr.onDisconnect().update({ on:false }); }catch(e){}
+  /* بعد أي انقطاع (شبكة الجوال/الانتقال لتطبيق آخر) يعود الطالب «حاضرًا» تلقائيًا بدل أن يظهر غائبًا */
+  const conn = db().ref(".info/connected"), sid0 = ST.sid;
+  let first = true;
+  const h = conn.on("value", s=>{
+    if(!ST || ST.sid!==sid0 || !s.val()) return;
+    if(first){ first = false; return; }
+    try{ pr.update({ n:ST.name, on:true, ts:TS() }); pr.onDisconnect().update({ on:false }); }catch(e){}
+  });
+  ST.offs.push(()=>{ try{ conn.off("value", h); }catch(e){} });
 }
 
 /* ---------- واجهة المعلم داخل الحصة ---------- */
@@ -18250,13 +18361,37 @@ function updateCount(){
   const n = Object.values(ST.parts).filter(p=>p && p.on).length;
   const el = q("#lvCount", ST.ov); if(el) el.textContent = "المتصلون: " + n;
 }
+/* الحضور والغياب: الحاضر = متصل الآن في الحصة، والغائب = مستهدف لم ينضم أو غادر */
+function rosterList(){
+  const m = (ST && ST.meta) || {}, out = [], seen = new Set();
+  const add = (n, g, c)=>{ const k = nameKey(n); if(!k || seen.has(k)) return; seen.add(k); out.push({ n:String(n), g:g||"", c:c||"" }); };
+  (Array.isArray(m.roster) ? m.roster : []).forEach(r=>r && add(r.n, r.g, r.c));
+  ((m.target && m.target.students) || []).forEach(n=>add(n));
+  return out;
+}
+function presence(){
+  const parts = partList(), onKeys = new Set(parts.filter(p=>p.on).map(p=>nameKey(p.n)));
+  const present = parts.filter(p=>p.on).sort((a,b)=>String(a.n).localeCompare(String(b.n), "ar"));
+  const absent = [], seen = new Set();
+  rosterList().forEach(r=>{ const k = nameKey(r.n); if(onKeys.has(k)) return; seen.add(k); const p = parts.find(x=>nameKey(x.n)===k); absent.push({ n:r.n, cls:r.c, left:!!p }); });
+  parts.filter(p=>!p.on && !seen.has(nameKey(p.n)) && !onKeys.has(nameKey(p.n))).forEach(p=>{ seen.add(nameKey(p.n)); absent.push({ n:p.n, cls:p.cls, left:true }); });
+  absent.sort((a,b)=>String(a.n).localeCompare(String(b.n), "ar"));
+  return { present, absent };
+}
 function drawSide(){
   if(!ST || !ST.teacher) return;
   const box = q("#lvList", ST.ov); if(!box) return;
   const term = (q("#lvSearch", ST.ov).value||"").trim();
-  const rows = Object.keys(ST.parts).map(k=>Object.assign({ k }, ST.parts[k])).filter(p=>p && p.n)
-    .filter(p=>!term || String(p.n).includes(term))
-    .sort((a,b)=>(b.on?1:0)-(a.on?1:0) || String(a.n).localeCompare(String(b.n), "ar"));
+  const PA = presence(), tab = ST.sideTab || "in";
+  { const a = q("#lvPaIn", ST.ov), b = q("#lvPaOut", ST.ov); if(a) a.textContent = PA.present.length; if(b) b.textContent = PA.absent.length; }
+  qa("#lvPaTabs [data-pa]", ST.ov).forEach(b=>b.classList.toggle("accent", b.dataset.pa===tab));
+  if(tab==="out"){
+    const rs = PA.absent.filter(p=>!term || String(p.n).includes(term));
+    box.innerHTML = rs.length ? rs.map(p=>`<div class="lv-row offline"><span class="lv-dot"></span><span class="lv-name">${esc(p.n)}</span><span class="lv-cls">${esc(p.cls||"")}</span><span class="lv-cls" style="color:#c62828;">${p.left?"غادر":"لم ينضم"}</span></div>`).join("")
+      : '<div class="lv-empty">لا يوجد غائبون 👏</div>';
+    return;
+  }
+  const rows = PA.present.filter(p=>!term || String(p.n).includes(term));
   if(!rows.length){ box.innerHTML = '<div class="lv-empty">لم ينضم أي طالب بعد. اطلب منهم تسجيل الدخول للمنصة، وستظهر لهم دعوة للانضمام.</div>'; return; }
   box.innerHTML = rows.map(p=>{
     const gr = ST.allowAll || !!ST.grants[p.k];
@@ -18276,6 +18411,7 @@ function drawSide(){
 function bindTeacherUi(){
   const ov = ST.ov;
   q("#lvSearch", ov).addEventListener("input", drawSide);
+  qa("#lvPaTabs [data-pa]", ov).forEach(b=>b.addEventListener("click", ()=>{ ST.sideTab = b.dataset.pa; drawSide(); }));
   q("#lvAllOn", ov).addEventListener("click", ()=>ST.ref.child("ctl/all").set(true));
   q("#lvAllOff", ov).addEventListener("click", ()=>{ ST.ref.child("ctl/all").set(false); ST.ref.child("g").remove(); });
   q("#lvHandToggle", ov).addEventListener("click", e=>{
@@ -18295,6 +18431,7 @@ function bindTeacherUi(){
 
 async function endSession(sid, wait){
   const R = root(); if(!R) return;
+  stopBeat(sid);
   try{ await R.child("s/"+sid+"/ctl/status").set("ended"); await R.child("active/"+sid).remove(); }catch(e){}
   if(ST && ST.sid===sid) closeStage(true);
   const rm = ()=>{ try{ return R.child("s/"+sid).remove(); }catch(e){} };
@@ -18691,12 +18828,15 @@ function dictTeacher(q0, noCheck, list, startIdx){
         <button type="button" class="chip-btn" id="ldStart">▶ ابدأ</button><button type="button" class="chip-btn" id="ldReset">↺</button></span>
       <label style="margin:0;display:flex;align-items:center;gap:6px;">عدد الطلاب <input type="number" id="ldCount" min="1" max="80" style="width:70px;"><button type="button" class="chip-btn" id="ldAll">الجميع</button></label>
       <button type="button" class="chip-btn" id="ldClear" title="يمسح كتابة جميع الطلاب ويعيد فتح الكتابة لهم">🗑 مسح الكل</button>
-      <button type="button" class="chip-btn accent" id="ldCheck">✔ تحقق للجميع</button>
-<button type="button" class="chip-btn" id="ldShow" title="يُظهر للجميع كلمة الإملاء الصحيحة">👁 إظهار الكلمة الصحيحة</button>
+      <button type="button" class="chip-btn accent" id="ldCheck" title="يتحقق من إجابات الجميع ويُظهر الكلمة الصحيحة للمخطئين فقط">✔ تحقق للجميع</button>
+<button type="button" class="chip-btn" id="ldShow" title="يتحقق ويُظهر الكلمة الصحيحة للطلاب المخطئين فقط (لا تظهر لمن أجاب صحيحًا)">👁 إظهار الكلمة الصحيحة للمخطئين</button>
+      <button type="button" class="chip-btn" id="ldSideT" title="إظهار/إخفاء قائمة الحضور والغياب">👥 القائمة</button>
       <button type="button" class="chip-btn" id="ldOk">✅ المشاركات الصحيحة</button>
       <button type="button" class="chip-btn" id="ldBad">❌ المشاركات الخاطئة</button>
       <button type="button" class="chip-btn danger" id="ldClose">✕ إغلاق</button></div>
-    <div id="ldAns" class="lvr-dictlist" style="display:none;font-size:34px;font-weight:800;text-align:center;color:#1e8e4e;" dir="rtl"></div><div class="sab-grid" id="ldGrid" style="overflow:auto;"></div><div id="ldList" class="lvr-dictlist" style="display:none;"></div>`;
+    <div class="ld-body"><div class="ld-main">
+    <div id="ldAns" class="lvr-dictlist" style="display:none;font-size:34px;font-weight:800;text-align:center;color:#1e8e4e;" dir="rtl"></div><div class="sab-grid" id="ldGrid" style="overflow:auto;"></div><div id="ldList" class="lvr-dictlist" style="display:none;"></div>
+    </div><aside class="ld-side" id="ldSide"><div class="lv-pa-tabs"><button type="button" class="chip-btn accent" data-pa="in">✅ الحاضرون <b id="ldPaIn">0</b></button><button type="button" class="chip-btn" data-pa="out">🚫 الغائبون <b id="ldPaOut">0</b></button></div><div class="ld-side-list" id="ldSideList"></div></aside></div>`;
   document.body.appendChild(ov);
   const $ = id=>q("#"+id, ov);
   const fmt = n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
@@ -18715,6 +18855,7 @@ function dictTeacher(q0, noCheck, list, startIdx){
     clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; $("ldLeft").textContent = fmt(Math.round(Number($("ldSec").value)||60));
     ov.classList.remove("sab-timeup"); publish(); draw();
   }
+  function hideAns(){ showAns = false; const a = $("ldAns"); if(a){ a.style.display = "none"; a.textContent = ""; } }
   function ok(p){ return normalizeSpellAnswer(p.dt||"") === normalizeSpellAnswer(cur.answer||""); }
   function draw(){
     const st = students(), n = countVal(), box = $("ldGrid");
@@ -18729,11 +18870,25 @@ function dictTeacher(q0, noCheck, list, startIdx){
       d.innerHTML = `<div class="sab-text ${res==="ok"?"ok":(res==="bad"?"bad":"")}" dir="rtl" style="flex:1 1 auto;"></div><input type="text" class="sab-name" readonly value="${esc(p?p.n:"— بلا طالب —")}">`;
       d.querySelector(".sab-text").textContent = txt; box.appendChild(d);
     }
+    drawDictSide();
   }
+  let sideTab = "in";
+  function drawDictSide(){
+    const PA = presence(), L = $("ldSideList"); if(!L) return;
+    $("ldPaIn").textContent = PA.present.length; $("ldPaOut").textContent = PA.absent.length;
+    qa("#ldSide [data-pa]", ov).forEach(b=>b.classList.toggle("accent", b.dataset.pa===sideTab));
+    if(sideTab==="out"){
+      L.innerHTML = PA.absent.length ? PA.absent.map(p=>`<div class="ld-srow off"><span>${esc(p.n)}</span><small>${p.left?"غادر":"لم ينضم"}</small></div>`).join("") : '<div class="lv-empty">لا يوجد غائبون 👏</div>';
+    } else {
+      L.innerHTML = PA.present.length ? PA.present.map(p=>{ const r = results[p.k], wrote = p.ds===seq && (p.dt||"").trim(); return `<div class="ld-srow ${r==="ok"?"ok":(r==="bad"?"bad":"")}"><span>${esc(p.n)}</span><small>${r==="ok"?"✔":(r==="bad"?"✘":(wrote?"✍":""))}</small></div>`; }).join("") : '<div class="lv-empty">لا يوجد حاضرون بعد.</div>';
+    }
+  }
+  /* التحقق والإظهار عملية واحدة: يُقفل الكتابة ويحكم على كل إجابة، وتظهر الكلمة الصحيحة عند الطالب المخطئ فقط (يقرّر ذلك جهاز الطالب نفسه بعد مقارنة كتابته) */
   function doCheck(){
     locked = true; checked = true; clearInterval(tTimer); tTimer = null; ov.classList.add("sab-timeup");
     const st = students(); results = {};
     st.forEach(p=>{ results[p.k] = (p.ds === seq && (p.dt||"").trim()) ? (ok(p) ? "ok" : "bad") : "bad"; });
+    showAns = true; { const a = $("ldAns"); a.textContent = "الكلمة الصحيحة: " + String(cur.answer||""); a.style.display = ""; }
     publish({ locked:true, checked:true, endsAt:0 }); draw();
   }
   function listNames(kind){
@@ -18744,7 +18899,7 @@ function dictTeacher(q0, noCheck, list, startIdx){
   function startTimer(){
     if(tTimer){ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ متابعة"; publish({ endsAt:0 }); return; }
     const sec = Math.max(5, Math.min(3600, Math.round(Number($("ldSec").value)||60))), end = now() + sec*1000;
-    locked = false; checked = false; ov.classList.remove("sab-timeup"); results = {}; publish({ endsAt:end, locked:false, checked:false }); $("ldStart").textContent = "⏸ إيقاف مؤقت";
+    locked = false; checked = false; ov.classList.remove("sab-timeup"); results = {}; hideAns(); publish({ endsAt:end, locked:false, checked:false }); $("ldStart").textContent = "⏸ إيقاف مؤقت";
     tTimer = setInterval(()=>{ const left = Math.ceil((end - now())/1000); $("ldLeft").textContent = fmt(Math.max(0,left)); $("ldLeft").classList.toggle("low", left<=10); if(left<=0){ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; doCheck(); } }, 250);
   }
   const unsub = ()=>{ try{ ST.ref.child("p").off("value", pcb); }catch(e){} };
@@ -18752,13 +18907,16 @@ function dictTeacher(q0, noCheck, list, startIdx){
   function close(){ clearInterval(tTimer); if(audio){ try{ audio.pause(); }catch(e){} } unsub(); try{ ST.ref.child("dc").set({ on:false, seq, ts:TS() }); }catch(e){} ov.remove(); }
   ov.__sabClose = close;
   $("ldStart").addEventListener("click", startTimer);
-  $("ldReset").addEventListener("click", ()=>{ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; $("ldLeft").textContent = fmt(Math.round(Number($("ldSec").value)||60)); ov.classList.remove("sab-timeup"); locked = false; checked = false; results = {}; publish({ endsAt:0 }); draw(); });
+  $("ldReset").addEventListener("click", ()=>{ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; $("ldLeft").textContent = fmt(Math.round(Number($("ldSec").value)||60)); ov.classList.remove("sab-timeup"); locked = false; checked = false; results = {}; hideAns(); publish({ endsAt:0 }); draw(); });
   $("ldCheck").addEventListener("click", doCheck);
-$("ldShow").addEventListener("click", ()=>{ showAns = true; const a = $("ldAns"); a.textContent = "الكلمة الصحيحة: " + String(cur.answer||""); a.style.display = ""; publish(); });
+$("ldShow").addEventListener("click", doCheck);
+  qa("#ldSide [data-pa]", ov).forEach(b=>b.addEventListener("click", ()=>{ sideTab = b.dataset.pa; drawDictSide(); }));
+  $("ldSideT").addEventListener("click", ()=>ov.classList.toggle("ld-side-hidden"));
+  if(window.matchMedia && matchMedia("(max-width:700px)").matches) ov.classList.add("ld-side-hidden");
   $("ldClear").addEventListener("click", ()=>{
     if(!confirm("مسح كتابة جميع الطلاب وإعادة فتح الكتابة لهم؟")) return;
     clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; $("ldLeft").textContent = fmt(Math.round(Number($("ldSec").value)||60));
-    ov.classList.remove("sab-timeup"); locked = false; checked = false; results = {};
+    ov.classList.remove("sab-timeup"); locked = false; checked = false; results = {}; hideAns();
     seq = (ST.dseq = (ST.dseq||0)+1); publish({ endsAt:0, locked:false, checked:false }); draw();      // seq جديد: تُفتح عند الطلاب نافذة نظيفة
   });
   $("ldOk").addEventListener("click", ()=>{ if(!checked) doCheck(); listNames("ok"); });
@@ -18785,7 +18943,7 @@ function dictStudent(dc){
   let text = "", locked = false, audio = null, tick = null, sendT = null;
   ov.innerHTML = `<div class="sab-top"><h3>اكتب ما يُملى عليك</h3><span class="sab-badge" id="lsNo"></span><span id="lsAudio" style="display:inline-flex;gap:6px;"></span>
       <span class="sab-timer">⏱ <span class="tl" id="lsLeft">--:--</span></span></div>
-    <div class="sab-grid" style="grid-template-columns:1fr;grid-template-rows:1fr;"><div class="sab-panel" id="lsPanel" tabindex="0"><div class="sab-text" id="lsText" dir="rtl"></div><div class="sab-status" id="lsStatus"></div><div class="sab-kb" id="lsKb"></div></div></div>`;
+    <div class="sab-grid" style="grid-template-columns:1fr;grid-template-rows:1fr;"><div class="sab-panel ls-panel" id="lsPanel" tabindex="0"><div class="sab-text" id="lsText" dir="rtl"></div><div class="ls-ans" id="lsAns" dir="rtl" aria-live="polite"><span class="ls-ans-ph">هنا تظهر الكلمة الصحيحة عند الحاجة</span></div><div class="sab-status" id="lsStatus"></div><div class="sab-kb" id="lsKb"></div></div></div>`;
   document.body.appendChild(ov);
   const $ = id=>q("#"+id, ov), panel = $("lsPanel");
   const fmt = n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
@@ -18800,19 +18958,51 @@ function dictStudent(dc){
     const okk = !!(w && text.trim() && normalizeSpellAnswer(text) === normalizeSpellAnswer(w.answer||""));
     const t = $("lsText"); t.classList.toggle("ok", okk); t.classList.toggle("bad", !okk);
     $("lsStatus").textContent = !text.trim() ? "لم تكتب شيئًا" : (okk ? "✔ إجابة صحيحة" : "✘ إجابة غير صحيحة"); $("lsStatus").style.color = okk ? "#1e8e4e" : "var(--danger)";
+    ov.__ok = okk;
     if(!ov.__checked){ locked = true; try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq, dok:okk }); }catch(e){} }
+    showAnswer();
+  }
+  /* الكلمة الصحيحة: للطالب المخطئ فقط (لا تظهر أبدًا لمن أجاب صحيحًا)، وتملأ مساحتها بخط كبير */
+  function showAnswer(){
+    const box = $("lsAns"), word = String((dc && dc.show) || (ov.__checked && w && w.answer) || "");
+    if(!ov.__checked || ov.__ok || !word){ return; }
+    box.classList.add("on"); box.innerHTML = ""; const sp = document.createElement("span"); sp.className = "ls-ans-w"; sp.textContent = word; box.appendChild(sp);
+    fitWord();
+  }
+  function fitWord(){
+    const box = $("lsAns"), sp = box && box.querySelector(".ls-ans-w"); if(!sp) return;
+    const W = box.clientWidth - 16, H = box.clientHeight - 6; if(W < 20 || H < 14) return;
+    sp.style.fontSize = "100px"; const w0 = sp.scrollWidth || 1;
+    sp.style.fontSize = Math.max(14, Math.floor(Math.min(H * 0.8, 100 * W / w0))) + "px";
   }
   const mk = (label, cls, fn, html, title)=>{ const b = document.createElement("button"); b.type = "button"; b.className = "sab-key "+(cls||""); if(html) b.innerHTML = html; else b.textContent = label; if(title) b.title = title; b.addEventListener("pointerdown", e=>{ e.preventDefault(); e.stopPropagation(); fn(); }); b.addEventListener("click", e=>e.preventDefault()); return b; };
   const kb = $("lsKb");
-  SAB_ROWS.forEach(r=>{ const row = document.createElement("div"); row.className = "sab-row"; r.forEach(ch=>row.appendChild(mk(ch,"",()=>add(ch)))); kb.appendChild(row); });
+  SAB_ROWS.forEach(r=>{ const row = document.createElement("div"); row.className = "sab-row"; r.forEach(ch=>row.appendChild(mk((typeof SAB_LABEL==="function"?SAB_LABEL(ch):ch),"",()=>add(ch)))); kb.appendChild(row); });
   const mrow = document.createElement("div"); mrow.className = "sab-row";
   SAB_MARKS.forEach(m=>mrow.appendChild(mk("","mark "+m.cls,()=>add(m.ch),'<span class="mk">\u0640'+m.ch+'</span>',m.t)));
   mrow.appendChild(mk("⌫","del",back,null,"حذف حرف")); kb.appendChild(mrow);
   const last = document.createElement("div"); last.className = "sab-row";
   last.appendChild(mk("لا","",()=>add("لا"))); last.appendChild(mk("،","",()=>add("،"))); last.appendChild(mk("مسافة","rect space",()=>add(" ")));
-  { const __cb = mk("✔ تحقق","rect act",check); __cb.disabled = true; __cb.style.opacity = ".45"; __cb.style.cursor = "not-allowed"; __cb.title = "التحقق يتم بأمر المعلم"; last.appendChild(__cb); }  /* بند 7: زر التحقق متوقف عند الطالب */ last.appendChild(mk("مسح","rect del",()=>{ if(locked) return; text = ""; paint(); push(); }));
+  /* لا زر «تحقق» عند الطالب إطلاقًا: التحقق بأمر المعلم فقط */ last.appendChild(mk("مسح","rect del",()=>{ if(locked) return; text = ""; paint(); push(); }));
   kb.appendChild(last);
-  function fit(){ const wd = panel.clientWidth - 18, h = panel.clientHeight, fixedH = $("lsStatus").offsetHeight + 28; const kW = (wd - 11*3)/12.1, kH = (((h - fixedH - 90)*0.74) - 4*3)/5; const k = Math.max(26, Math.min(96, Math.floor(Math.min(kW, kH)))); panel.style.setProperty("--k", k+"px"); panel.style.setProperty("--kv", Math.floor(k*1.3)+"px"); }
+  function fit(){
+    const wd = panel.clientWidth - 18, h = panel.clientHeight, fixedH = $("lsStatus").offsetHeight + 34;
+    const nKeys = Math.max(12, ...SAB_ROWS.map(r=>r.length)), kW = (wd - (nKeys-1)*3)/(nKeys+0.1);
+    const mobile = (window.innerWidth || 1000) <= 700, T = $("lsText"), A = $("lsAns");
+    if(mobile){
+      /* الجوال: المساحة التي كانت للكتابة تُقسم 40% لكلمة الطالب و40% للكلمة الصحيحة و20% تُضاف لتكبير لوحة الكتابة */
+      const k = Math.max(24, Math.min(64, Math.floor(kW))), kv0 = Math.floor(k*1.3), kb0 = 5*kv0 + 4*3;
+      const W = Math.max(60, h - fixedH - kb0);
+      T.style.flex = A.style.flex = "0 0 auto"; T.style.minHeight = A.style.minHeight = "0";
+      T.style.height = Math.floor(W*0.4) + "px"; A.style.height = Math.floor(W*0.4) + "px";
+      panel.style.setProperty("--k", k+"px"); panel.style.setProperty("--kv", Math.floor(kv0 + (W*0.2)/5)+"px");
+    } else {
+      const kH = (((h - fixedH - 90)*0.74) - 4*3)/5; const k = Math.max(26, Math.min(96, Math.floor(Math.min(kW, kH))));
+      T.style.flex = A.style.flex = "1 1 0"; T.style.height = A.style.height = "";
+      panel.style.setProperty("--k", k+"px"); panel.style.setProperty("--kv", Math.floor(k*1.3)+"px");
+    }
+    fitWord();
+  }
   try{ new ResizeObserver(fit).observe(panel); }catch(e){ window.addEventListener("resize", fit); } requestAnimationFrame(fit);
   ov.__update = function(d){
     dc = d; ov.__seq = d.seq;
@@ -18820,7 +19010,7 @@ function dictStudent(dc){
     if(!d.endsAt && tick){ clearInterval(tick); tick = null; }
     if(d.locked){ locked = true; ov.classList.add("sab-timeup"); }
     if(d.checked && !ov.__checked){ ov.__checked = true; check(); }
-if(d.show){ const __s = $("lsStatus"); __s.textContent = "الكلمة الصحيحة: " + d.show; __s.style.color = "#1e8e4e"; }
+    else if(d.show && ov.__checked) showAnswer();
   };
   ov.__sabClose = ()=>{ clearInterval(tick); clearTimeout(sendT); if(audio){ try{ audio.pause(); }catch(e){} } ov.remove(); };
   panel.addEventListener("keydown", e=>{ if(e.key==="Backspace"){ e.preventDefault(); back(); } else if(e.key==="Enter"){ e.preventDefault(); } else if(e.key.length===1 && !e.ctrlKey && !e.metaKey && !e.altKey){ e.preventDefault(); add(e.key); } });
@@ -18915,11 +19105,18 @@ LV.boot = async function(role){
       const rs = JSON.parse(sessionStorage.getItem("lv-resume")||"null");
       if(rs && rs.sid && rs.u===me() && !ST) setTimeout(()=>openStage(rs.sid, !!rs.teacher && role!=="student"), 300);
     }catch(e){}
-    if(role!=="student") return;
+    if(role!=="student"){
+      root().child("active").get().then(s=>{ const a = s.val()||{}; Object.keys(a).forEach(k=>{ if(a[k] && a[k].teacher===me() && !(offLoaded && sessAge(a[k]) > AUTO_END_MS)) startBeat(k); }); }).catch(()=>{});
+      return;
+    }
     if(LV.__booted) return; LV.__booted = true;
-    root().child("active").on("value", s=>{ ACTIVE = s.val() || {}; renderPill(); if(LV.__refreshPage) try{ LV.__refreshPage(); }catch(e){} });
+    const onActive = v=>{ ACTIVE = v || {}; renderPill(); if(LV.__refreshPage) try{ LV.__refreshPage(); }catch(e){} };
+    root().child("active").on("value", s=>onActive(s.val()), e=>console.warn("live active", e));
+    /* احتياط لإشعار أسرع وأوثق: قراءة مباشرة كل 15 ثانية وعند العودة للصفحة (الجوال يجمّد الاتصال اللحظي في الخلفية) */
+    const poll = ()=>{ try{ root().child("active").get().then(s=>onActive(s.val())).catch(()=>{}); }catch(e){} };
+    setInterval(()=>{ if(!document.hidden) poll(); }, 15000);
     setInterval(renderPill, 5000);
-["visibilitychange","focus","online"].forEach(ev=>{ try{ (ev==="visibilitychange"?document:window).addEventListener(ev, ()=>{ try{ renderPill(); }catch(e){} }); }catch(e){} });
+["visibilitychange","focus","online","pageshow"].forEach(ev=>{ try{ (ev==="visibilitychange"?document:window).addEventListener(ev, ()=>{ if(document.hidden) return; try{ db() && db().goOnline(); }catch(e){} poll(); try{ renderPill(); }catch(e){} }); }catch(e){} });
   }catch(e){ console.warn("live boot", e); }
 };
 function myLiveSessions(forWindow){
@@ -18927,7 +19124,7 @@ function myLiveSessions(forWindow){
   const u = Object.assign({ username: me() }, session.user || {});
   return Object.keys(ACTIVE).map(k=>Object.assign({ id:k }, ACTIVE[k])).filter(s=>{
     // قبل معرفة فرق ساعة الخادم لا نحكم على «القِدم» حتى لا نُخفي حصة حديثة بسبب ساعة الجهاز
-    const fresh = !offLoaded || ((!s.ts || (now() - s.ts) < (forWindow ? 6*3600000 : 120000)) && !(s.off && (now() - s.off) > GRACE_MS));
+    const fresh = !offLoaded || sessAge(s) < (forWindow ? WIN_STALE_MS : PILL_STALE_MS);
     return fresh && (forWindow || !LEFT.has(s.id)) && targetMatches(s.target, u);
   });
 }
@@ -19136,13 +19333,21 @@ LV.renderTeacher = async function(view, role){
     const students = Array.from(S.sSel);
     if(!students.length){ msg.textContent = "حدّد الصف والفصل والطلاب المستهدفين (طالب واحد على الأقل)."; return; }
     const t = { mode:"students", students, desc:"الصفوف: "+Array.from(S.gSel).join("، ")+" — الفصول: "+Array.from(S.cSel).join("، ")+" — "+students.length+" طالب" };
+    /* الفصول المحددة بكامل طلابها: تُسجَّل كي يدخلها كل طلاب الفصل ولو لم يظهروا في قائمة المعلم */
+    { const sel = new Set(students.map(nameKey)), gc = [];
+      Array.from(S.gSel).forEach(g=>Array.from(S.cSel).forEach(c=>{
+        const inCls = scoped().filter(x=>String(x.grade)===String(g) && cl(x)===String(c));
+        if(inCls.length && inCls.every(x=>sel.has(nameKey(x.username)))) gc.push(String(g).trim()+"|"+String(c).trim());
+      }));
+      if(gc.length) t.gc = gc; }
+    const roster = scoped().filter(x=>students.includes(x.username)).map(x=>({ n:String(x.username), g:String(x.grade||""), c:cl(x) })).slice(0, 400);
     const sid = "L" + Date.now().toString(36);
     const title = (m.title||"") + " — " + (m.grade||"") + (m.subject?" — "+m.subject:"");
     const R = root();
-    const meta = { kind:S.kind, contentId:m.id, title, grade:m.grade||"", subject:m.subject||"", teacher:me(), tname:me(), target:t, seed:Math.floor(Math.random()*2e9)+1, rooms:S.rooms||0, ts:Date.now() };
+    const meta = { kind:S.kind, contentId:m.id, title, grade:m.grade||"", subject:m.subject||"", teacher:me(), tname:me(), target:t, roster, seed:Math.floor(Math.random()*2e9)+1, rooms:S.rooms||0, ts:Date.now() };
     const ctl = { all:false, epoch:0, status:"open" };
     // كتابة واحدة (إشعار الطلاب أولًا) وفتح الحصة عند المعلم فورًا دون انتظار الخادم
-    const wr = R.update({ ["active/"+sid]: { title, kind:S.kind, teacher:me(), tname:me(), target:t, ts:TS() }, ["s/"+sid]: { meta:Object.assign({}, meta, { ts:TS() }), ctl } });
+    const wr = R.update({ ["active/"+sid]: { title, kind:S.kind, teacher:me(), tname:me(), target:t, ts:TS(), hb:TS() }, ["s/"+sid]: { meta:Object.assign({}, meta, { ts:TS() }), ctl } });
     msg.className = "msg"; openStage(sid, true, { meta, ctl });
     try{ await wr; }catch(e){ if(ST) closeStage(true); msg.className = "msg show err"; msg.textContent = "تعذّر بدء الحصة: تحقق من قواعد Firebase للمسار live/"+orgId(); }
   });
@@ -19153,8 +19358,9 @@ LV.renderTeacher = async function(view, role){
     if(!view.isConnected) return;
     const mine = Object.keys(all||{}).map(k=>Object.assign({id:k}, all[k])).filter(s=>s.teacher===me());
     // حصص انقطع معلمها (أُغلق المتصفح) تُنهى تلقائيًا
-    mine.filter(s=>s.off && (now()-s.off)>GRACE_MS && !(ST && ST.sid===s.id)).forEach(s=>endSession(s.id));
-    const live = mine.filter(s=>!(s.off && (now()-s.off)>GRACE_MS));
+    mine.filter(s=>offLoaded && sessAge(s) > AUTO_END_MS && !(ST && ST.sid===s.id)).forEach(s=>endSession(s.id));
+    const live = mine.filter(s=>!(offLoaded && sessAge(s) > AUTO_END_MS));
+    live.forEach(s=>startBeat(s.id));          // حصة مفتوحة للمعلم (ولو مصغّرة): يستمر نبضها
     act.innerHTML = '<h3>حصصي المباشرة الجارية</h3>' + (live.length ? live.map(s=>`<div class="lvs-sess"><b>🔴 ${esc(s.title||"")}</b><span>${esc(targetText(s.target))}</span>
       <button class="primary-btn" style="width:auto;padding:7px 16px;" data-r="${esc(s.id)}">استئناف</button><button class="chip-btn" style="color:#c62828;" data-e="${esc(s.id)}">إنهاء</button></div>`).join("") : '<div class="empty-note">لا توجد حصة جارية.</div>');
     qa("[data-r]", act).forEach(b=>b.addEventListener("click", ()=>openStage(b.dataset.r, true)));
