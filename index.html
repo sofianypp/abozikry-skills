@@ -9,7 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%D9%85%D9%8A%D8%A9%20%7C%20Abozikry%20Skills%22%2C%20%22short_name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22dir%22%3A%20%22rtl%22%2C%20%22lang%22%3A%20%22ar%22%2C%20%22background_color%22%3A%20%22%23ffffff%22%2C%20%22theme_color%22%3A%20%22%231a73e8%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2000/svg%2522%2520viewBox%253D%25220%25200%2520192%2520192%2522%253E%253Crect%2520width%253D%2522192%2522%2520height%253D%2522192%2522%2520rx%253D%252236%2522%2520fill%253D%2522%25231a73e8%2522/%253E%253Ctext%2520x%253D%252296%2522%2520y%253D%2522128%2522%2520font-size%253D%2522110%2522%2520text-anchor%253D%2522middle%2522%2520fill%253D%2522%2523fff%2522%2520font-family%253D%2522sans-serif%2522%253E%25D8%25A3%253C/text%253E%253C/svg%253E%22%2C%20%22sizes%22%3A%20%22any%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%22%7D%5D%7D">
 <meta name="theme-color" content="#1a73e8">
-<meta name="app-version" content="20261208.2105">
+<meta name="app-version" content="20261210.1935">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover">
 <title>منصة أنت ونحن التعليمية | Abozikry Skills</title>
 <meta name="description" content="منصة أنت ونحن التعليمية (Abozikry Skills): منصة عربية للمعلمين والطلاب وأولياء الأمور، فيها نماذج واختبارات إلكترونية وشروح تفاعلية وحصص مباشرة وتدريب على المهارات اللغوية ومتابعة تقدّم الطلاب.">
@@ -1017,6 +1017,11 @@
 #saBoardOverlay .ls-ans.on{ border:2.5px solid #1e8e4e; background:#e9f8ef; }
 #saBoardOverlay .ls-ans .ls-ans-w{ color:#1e8e4e; font-weight:900; line-height:1.15; white-space:nowrap; }
 .lv-side .lv-pa-tabs{ margin:2px 10px 6px; }
+
+/* أسماء الطلاب أسفل مربع الكتابة: أزرق */
+#saBoardOverlay .sab-name{ color:#0d47d9 !important; -webkit-text-fill-color:#0d47d9; }
+#saBoardOverlay .ld-sc{ display:inline-block; min-width:1.6em; text-align:center; padding:0 6px; border-radius:999px; background:#0d47d9; color:#fff; }
+.lv-score{ font-weight:900; color:#0d47d9; white-space:nowrap; }
 </style>
 <style id="a11yBasics">
 /* سهولة الوصول (بند 2.16): مؤشر تركيز واضح للوحة المفاتيح، واحترام تفضيل تقليل الحركة */
@@ -12044,7 +12049,8 @@ function stripArabicDiacritics(s){
   return String(s||"").replace(/[\u064B-\u0652\u0670\u0640]/g, "");
 }
 function normalizeSpellAnswer(s){
-  return stripArabicDiacritics(String(s||"")).trim().toLowerCase();
+  let v = String(s||""); try{ v = v.normalize("NFKC"); }catch(e){}
+  return stripArabicDiacritics(v).replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g,"").replace(/\s+/g," ").trim().toLowerCase();
 }
 
 /* ===================== الإملاء السماعي الجماعي =====================
@@ -17707,12 +17713,11 @@ function me(){ return (session && session.user && session.user.username) || "م�
 function isTeacherRole(){ return session && session.role && session.role!=="student"; }
 
 /* ---------- الجمهور ---------- */
-/* مطابقة الأسماء بعد التطبيع (مسافات مكررة/محارف خفية/اختلاف ترميز) حتى لا يُحرم طالب من الدعوة بسبب فرق غير مرئي في اسمه */
+/* مفتاح اسم خفيف: يتجاهل المسافات المكررة والمحارف الخفية وفروق الترميز فقط (بلا دمج حروف مختلفة كالهمزات) كي لا يتطابق طالبان مختلفان */
 function nameKey(x){
   let v = String(x==null?"":x);
-  try{ if(typeof Sec!=="undefined" && Sec.norm) return String(Sec.norm(v)); }catch(e){}
   try{ v = v.normalize("NFKC"); }catch(e){}
-  return v.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640]/g,"").replace(/\s+/g," ").trim().toLowerCase();
+  return v.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640\u064B-\u0652]/g,"").replace(/\s+/g," ").trim().toLowerCase();
 }
 function targetMatches(t, u){
   if(!t || !u) return false;
@@ -17720,10 +17725,12 @@ function targetMatches(t, u){
   if(t.mode==="grade") return g===String(t.grade).trim();
   if(t.mode==="class") return g===String(t.grade).trim() && (t.classes||[]).map(x=>String(x).trim()).includes(c);
   if(t.mode==="students"){
-    const me0 = nameKey(u.username);
-    if(me0 && (t.students||[]).some(x=>nameKey(x)===me0)) return true;
-    /* فصل اختاره المعلم كاملًا: يدخله كل طلابه حتى من لم يظهر بعد في قائمة المعلم (تسجيل جديد/بيانات لم تتزامن) */
-    if(g && Array.isArray(t.gc) && t.gc.map(String).includes(g+"|"+c)) return true;
+    const me0 = nameKey(u.username); if(!me0) return false;
+    if(!(t.students||[]).some(x=>nameKey(x)===me0)) return false;
+    /* المعلم سجّل صف وفصل كل مستهدف؛ فمن وافق اسمه اسمًا مستهدفًا من فصل آخر لا تصله الدعوة */
+    const sk = Array.isArray(t.sk) ? t.sk : null;
+    if(sk){ const mine = sk.filter(z=>String(z).split("§")[0]===me0); if(mine.length) return mine.some(z=>String(z).split("§")[1]===g+"|"+c); }
+    return true;
   }
   return false;
 }
@@ -17855,7 +17862,7 @@ async function openStage(sid, asTeacher, pre){
   refreshMode();
   bindFullscreen();
   if(ST.teacher && window.matchMedia && matchMedia("(max-width:700px)").matches) ov.classList.add("lv-side-hidden");
-  try{ sessionStorage.setItem("lv-resume", JSON.stringify({ sid, teacher:!!asTeacher, u:me() })); }catch(e){}
+  resumeSet({ sid, teacher:!!asTeacher, u:me() });
   if(ST.teacher) watchTeacherPresence(); else ST.ref.child("c/_sc").get().then(s=>applyScroll(s.val())).catch(()=>{});
 }
 
@@ -18319,6 +18326,16 @@ function attachListeners(){
   R.child("ctl").on("value", s=>{
     if(!ST) return;
     const c = s.val();
+    if(!c && !ST.teacher){
+      /* قراءة فارغة عابرة (انقطاع/إعادة اتصال) لا تُخرج الطالب: نتحقق من الخادم قبل الإغلاق */
+      if(ST.nullChk) return; const sid0 = ST.sid;
+      ST.nullChk = setTimeout(()=>{
+        if(!ST || ST.sid!==sid0) return; ST.nullChk = null;
+        ST.ref.child("ctl").get().then(v=>{ const x = v.val(); if(ST && ST.sid===sid0 && (!x || x.status==="ended")){ toast("انتهت الحصة المباشرة"); closeStage(true); } }).catch(()=>{});
+      }, 4000);
+      return;
+    }
+    if(ST.nullChk){ clearTimeout(ST.nullChk); ST.nullChk = null; }
     if(!c || c.status==="ended"){ if(!ST.teacher) toast("أنهى المعلم الحصة المباشرة"); setTimeout(()=>closeStage(true), ST.teacher?0:1500); return; }
     ST.allowAll = !!c.all;
     const prevLock = !!ST.scLock; ST.scLock = !!c.noScroll;
@@ -18369,9 +18386,12 @@ function rosterList(){
   ((m.target && m.target.students) || []).forEach(n=>add(n));
   return out;
 }
+/* عدّاد الكلمات الصحيحة لكل طالب في الإملاء الجماعي (كل كلمة تُحسب مرة واحدة ولو أُعيد إملاؤها) */
+function scoreOf(k){ const d = (ST && ST.dsc) || {}; let n = 0; Object.keys(d).forEach(i=>{ if(d[i] && d[i][k]) n++; }); return n; }
+function hasScores(){ const d = (ST && ST.dsc) || {}; return Object.keys(d).length > 0; }
 function presence(){
   const parts = partList(), onKeys = new Set(parts.filter(p=>p.on).map(p=>nameKey(p.n)));
-  const present = parts.filter(p=>p.on).sort((a,b)=>String(a.n).localeCompare(String(b.n), "ar"));
+  const present = parts.filter(p=>p.on).sort((a,b)=>(scoreOf(b.k)-scoreOf(a.k)) || String(a.n).localeCompare(String(b.n), "ar"));
   const absent = [], seen = new Set();
   rosterList().forEach(r=>{ const k = nameKey(r.n); if(onKeys.has(k)) return; seen.add(k); const p = parts.find(x=>nameKey(x.n)===k); absent.push({ n:r.n, cls:r.c, left:!!p }); });
   parts.filter(p=>!p.on && !seen.has(nameKey(p.n)) && !onKeys.has(nameKey(p.n))).forEach(p=>{ seen.add(nameKey(p.n)); absent.push({ n:p.n, cls:p.cls, left:true }); });
@@ -18396,7 +18416,7 @@ function drawSide(){
   box.innerHTML = rows.map(p=>{
     const gr = ST.allowAll || !!ST.grants[p.k];
     return `<div class="lv-row ${p.on?"online":"offline"} ${gr?"on":""}" data-k="${esc(p.k)}">
-      <span class="lv-dot"></span><span class="lv-name">${esc(p.n)}</span><span class="lv-cls">${esc(p.cls||"")}</span>
+      <span class="lv-dot"></span><span class="lv-name">${esc(p.n)}</span><span class="lv-cls">${esc(p.cls||"")}</span>${hasScores()?`<span class="lv-score" title="الكلمات الصحيحة في الإملاء الجماعي">✔ ${scoreOf(p.k)}</span>`:""}
       <button class="lv-grant" data-k="${esc(p.k)}">${gr?"⛔ سحب":"✋ منح المؤشر"}</button></div>`;
   }).join("");
   qa(".lv-grant", box).forEach(b=>b.addEventListener("click", ()=>{
@@ -18425,7 +18445,7 @@ function bindTeacherUi(){
     if(confirm("إعادة ضبط المحتوى لحالته الأولى عند جميع المشاركين؟ ستُمسح إجابات هذه الجولة.")) ST.ref.child("ctl/epoch").set((ST.epoch||0)+1);
   });
   q("#lvEnd", ov).addEventListener("click", ()=>{ if(confirm("إنهاء الحصة المباشرة لجميع الطلاب؟")) endSession(ST.sid); });
-  q("#lvHide", ov).addEventListener("click", ()=>{ closeStage(false, true); try{ sessionStorage.removeItem("lv-resume"); }catch(e){} });
+  q("#lvHide", ov).addEventListener("click", ()=>{ closeStage(false, true); resumeClear(); });
   drawSide();
 }
 
@@ -18857,6 +18877,14 @@ function dictTeacher(q0, noCheck, list, startIdx){
   }
   function hideAns(){ showAns = false; const a = $("ldAns"); if(a){ a.style.display = "none"; a.textContent = ""; } }
   function ok(p){ return normalizeSpellAnswer(p.dt||"") === normalizeSpellAnswer(cur.answer||""); }
+  /* الحكم يُعاد عند كل تحديث من الطلاب بعد التحقق، فلا تُحسب كلمة صحيحة خطأً لأن آخر حرف لم يصل بعد وقت الضغط */
+  function judge(){
+    const st = students(), idx = dictIdxOf(cur), prev = JSON.stringify(results);
+    results = {}; st.forEach(p=>{ results[p.k] = (p.ds === seq && (p.dt||"").trim()) ? (ok(p) ? "ok" : "bad") : "bad"; });
+    ST.dsc = ST.dsc || {}; const m = ST.dsc[idx] = ST.dsc[idx] || {};
+    Object.keys(results).forEach(k=>{ if(results[k]==="ok") m[k] = true; else delete m[k]; });
+    if(JSON.stringify(results) !== prev){ try{ ST.ref.child("dsc/"+idx).set(Object.keys(m).length ? m : null); }catch(e){} }
+  }
   function draw(){
     const st = students(), n = countVal(), box = $("ldGrid");
     $("ldCount").value = n;
@@ -18880,16 +18908,16 @@ function dictTeacher(q0, noCheck, list, startIdx){
     if(sideTab==="out"){
       L.innerHTML = PA.absent.length ? PA.absent.map(p=>`<div class="ld-srow off"><span>${esc(p.n)}</span><small>${p.left?"غادر":"لم ينضم"}</small></div>`).join("") : '<div class="lv-empty">لا يوجد غائبون 👏</div>';
     } else {
-      L.innerHTML = PA.present.length ? PA.present.map(p=>{ const r = results[p.k], wrote = p.ds===seq && (p.dt||"").trim(); return `<div class="ld-srow ${r==="ok"?"ok":(r==="bad"?"bad":"")}"><span>${esc(p.n)}</span><small>${r==="ok"?"✔":(r==="bad"?"✘":(wrote?"✍":""))}</small></div>`; }).join("") : '<div class="lv-empty">لا يوجد حاضرون بعد.</div>';
+      L.innerHTML = PA.present.length ? PA.present.map(p=>{ const r = results[p.k], wrote = p.ds===seq && (p.dt||"").trim(); return `<div class="ld-srow ${r==="ok"?"ok":(r==="bad"?"bad":"")}"><span>${esc(p.n)}</span><small>${r==="ok"?"✔ ":(r==="bad"?"✘ ":(wrote?"✍ ":""))}<b class="ld-sc" title="عدد الكلمات الصحيحة">${scoreOf(p.k)}</b></small></div>`; }).join("") : '<div class="lv-empty">لا يوجد حاضرون بعد.</div>';
     }
   }
   /* التحقق والإظهار عملية واحدة: يُقفل الكتابة ويحكم على كل إجابة، وتظهر الكلمة الصحيحة عند الطالب المخطئ فقط (يقرّر ذلك جهاز الطالب نفسه بعد مقارنة كتابته) */
   function doCheck(){
     locked = true; checked = true; clearInterval(tTimer); tTimer = null; ov.classList.add("sab-timeup");
-    const st = students(); results = {};
-    st.forEach(p=>{ results[p.k] = (p.ds === seq && (p.dt||"").trim()) ? (ok(p) ? "ok" : "bad") : "bad"; });
+    judge();
     showAns = true; { const a = $("ldAns"); a.textContent = "الكلمة الصحيحة: " + String(cur.answer||""); a.style.display = ""; }
     publish({ locked:true, checked:true, endsAt:0 }); draw();
+    setTimeout(()=>{ if(checked){ judge(); draw(); } }, 1500);      // بعد وصول آخر ما كتبه الطلاب
   }
   function listNames(kind){
     const st = students().filter(p=>results[p.k]===kind), el = $("ldList");
@@ -18903,7 +18931,8 @@ function dictTeacher(q0, noCheck, list, startIdx){
     tTimer = setInterval(()=>{ const left = Math.ceil((end - now())/1000); $("ldLeft").textContent = fmt(Math.max(0,left)); $("ldLeft").classList.toggle("low", left<=10); if(left<=0){ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; doCheck(); } }, 250);
   }
   const unsub = ()=>{ try{ ST.ref.child("p").off("value", pcb); }catch(e){} };
-  const pcb = ST.ref.child("p").on("value", ()=>{ if(!locked || !checked) draw(); else draw(); });
+  const pcb = ST.ref.child("p").on("value", ()=>{ if(checked) judge(); draw(); });
+  ST.ref.child("dsc").get().then(v=>{ const d = v.val(); if(d && !ST.dsc){ ST.dsc = {}; Object.keys(d).forEach(i=>ST.dsc[i] = d[i]); draw(); } }).catch(()=>{});
   function close(){ clearInterval(tTimer); if(audio){ try{ audio.pause(); }catch(e){} } unsub(); try{ ST.ref.child("dc").set({ on:false, seq, ts:TS() }); }catch(e){} ov.remove(); }
   ov.__sabClose = close;
   $("ldStart").addEventListener("click", startTimer);
@@ -18959,7 +18988,8 @@ function dictStudent(dc){
     const t = $("lsText"); t.classList.toggle("ok", okk); t.classList.toggle("bad", !okk);
     $("lsStatus").textContent = !text.trim() ? "لم تكتب شيئًا" : (okk ? "✔ إجابة صحيحة" : "✘ إجابة غير صحيحة"); $("lsStatus").style.color = okk ? "#1e8e4e" : "var(--danger)";
     ov.__ok = okk;
-    if(!ov.__checked){ locked = true; try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq, dok:okk }); }catch(e){} }
+    locked = true; clearTimeout(sendT);
+    try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq, dok:okk }); }catch(e){}     // يُرسَل النص النهائي دائمًا (كان يُهمَل عند أمر المعلم فيراه المعلم ناقصًا)
     showAnswer();
   }
   /* الكلمة الصحيحة: للطالب المخطئ فقط (لا تظهر أبدًا لمن أجاب صحيحًا)، وتملأ مساحتها بخط كبير */
@@ -19062,7 +19092,7 @@ function roomsFilterHands(cur){
 
 LV.onLogout = async function(){
   try{
-    try{ sessionStorage.removeItem("lv-resume"); }catch(e){}
+    resumeClear();
     if(!session || !db()) return;
     if(session.role==="student"){ if(ST) closeStage(true); return; }
     const R = root(), ids = new Set();
@@ -19072,11 +19102,19 @@ LV.onLogout = async function(){
   }catch(e){ console.warn("live logout", e); }
 };
 
+/* سجل استئناف الحصة: يبقى في sessionStorage وlocalStorage (3 ساعات) ليعود الطالب تلقائيًا إن أعاد المتصفح تحميل الصفحة (الجوال يفعل ذلك كثيرًا) */
+const RESUME_TTL = 3*3600000;
+function resumeSet(o){ const j = JSON.stringify(Object.assign({ t:Date.now() }, o)); try{ sessionStorage.setItem("lv-resume", j); }catch(e){} try{ localStorage.setItem("lv-resume", j); }catch(e){} }
+function resumeClear(){ try{ sessionStorage.removeItem("lv-resume"); }catch(e){} try{ localStorage.removeItem("lv-resume"); }catch(e){} }
+function resumeGet(){
+  for(const st of [()=>sessionStorage, ()=>localStorage]){ try{ const r = JSON.parse(st().getItem("lv-resume")||"null"); if(r && r.sid && r.u===me() && (!r.t || Date.now()-r.t < RESUME_TTL)) return r; }catch(e){} }
+  return null;
+}
 function closeStage(ended, keepSession){
   if(!ST) return;
   const S = ST; ST = null;
-  try{ S.offs.forEach(f=>{ try{ f(); }catch(e){} }); S.timers.forEach(clearInterval); clearTimeout(S.offTimer); clearTimeout(S.scT); (S.mos||[]).forEach(o=>{ try{ o.disconnect(); }catch(e){} }); }catch(e){}
-  if(!keepSession){ try{ sessionStorage.removeItem("lv-resume"); }catch(e){} }
+  try{ S.offs.forEach(f=>{ try{ f(); }catch(e){} }); S.timers.forEach(clearInterval); clearTimeout(S.offTimer); clearTimeout(S.nullChk); clearTimeout(S.scT); (S.mos||[]).forEach(o=>{ try{ o.disconnect(); }catch(e){} }); }catch(e){}
+  if(!keepSession) resumeClear();
   try{
     if(!S.teacher){ S.ref.child("p/"+S.key+"/on").set(false); S.ref.child("c/"+S.key).remove(); }
     else if(S.handOn){ S.ref.child("c/"+S.key).remove(); }
@@ -19102,8 +19140,8 @@ LV.boot = async function(role){
     bindOffset();
     // استئناف الحصة بعد تحديث المتصفح: الأحداث محفوظة في Firebase فتُعاد كاملة
     try{
-      const rs = JSON.parse(sessionStorage.getItem("lv-resume")||"null");
-      if(rs && rs.sid && rs.u===me() && !ST) setTimeout(()=>openStage(rs.sid, !!rs.teacher && role!=="student"), 300);
+      const rs = resumeGet();
+      if(rs && !ST) setTimeout(()=>openStage(rs.sid, !!rs.teacher && role!=="student"), 300);
     }catch(e){}
     if(role!=="student"){
       root().child("active").get().then(s=>{ const a = s.val()||{}; Object.keys(a).forEach(k=>{ if(a[k] && a[k].teacher===me() && !(offLoaded && sessAge(a[k]) > AUTO_END_MS)) startBeat(k); }); }).catch(()=>{});
@@ -19116,7 +19154,10 @@ LV.boot = async function(role){
     const poll = ()=>{ try{ root().child("active").get().then(s=>onActive(s.val())).catch(()=>{}); }catch(e){} };
     setInterval(()=>{ if(!document.hidden) poll(); }, 15000);
     setInterval(renderPill, 5000);
-["visibilitychange","focus","online","pageshow"].forEach(ev=>{ try{ (ev==="visibilitychange"?document:window).addEventListener(ev, ()=>{ if(document.hidden) return; try{ db() && db().goOnline(); }catch(e){} poll(); try{ renderPill(); }catch(e){} }); }catch(e){} });
+["visibilitychange","focus","online","pageshow"].forEach(ev=>{ try{ (ev==="visibilitychange"?document:window).addEventListener(ev, ()=>{ if(document.hidden) return; try{ db() && db().goOnline(); }catch(e){} poll(); try{ renderPill(); }catch(e){}
+        try{ if(ST && ST.ov && !document.body.contains(ST.ov)) document.body.appendChild(ST.ov); }catch(e){}
+        if(!ST){ const rs = resumeGet(); if(rs && !LEFT.has(rs.sid) && ACTIVE[rs.sid]) setTimeout(()=>{ if(!ST) openStage(rs.sid, false); }, 800); }
+      }); }catch(e){} });
   }catch(e){ console.warn("live boot", e); }
 };
 function myLiveSessions(forWindow){
@@ -19333,13 +19374,7 @@ LV.renderTeacher = async function(view, role){
     const students = Array.from(S.sSel);
     if(!students.length){ msg.textContent = "حدّد الصف والفصل والطلاب المستهدفين (طالب واحد على الأقل)."; return; }
     const t = { mode:"students", students, desc:"الصفوف: "+Array.from(S.gSel).join("، ")+" — الفصول: "+Array.from(S.cSel).join("، ")+" — "+students.length+" طالب" };
-    /* الفصول المحددة بكامل طلابها: تُسجَّل كي يدخلها كل طلاب الفصل ولو لم يظهروا في قائمة المعلم */
-    { const sel = new Set(students.map(nameKey)), gc = [];
-      Array.from(S.gSel).forEach(g=>Array.from(S.cSel).forEach(c=>{
-        const inCls = scoped().filter(x=>String(x.grade)===String(g) && cl(x)===String(c));
-        if(inCls.length && inCls.every(x=>sel.has(nameKey(x.username)))) gc.push(String(g).trim()+"|"+String(c).trim());
-      }));
-      if(gc.length) t.gc = gc; }
+    t.sk = scoped().filter(x=>students.includes(x.username)).map(x=>nameKey(x.username)+"§"+String(x.grade||"").trim()+"|"+cl(x).trim()).slice(0,400);
     const roster = scoped().filter(x=>students.includes(x.username)).map(x=>({ n:String(x.username), g:String(x.grade||""), c:cl(x) })).slice(0, 400);
     const sid = "L" + Date.now().toString(36);
     const title = (m.title||"") + " — " + (m.grade||"") + (m.subject?" — "+m.subject:"");
