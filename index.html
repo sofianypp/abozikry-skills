@@ -9,7 +9,7 @@
 <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'; form-action 'self'">
 <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%D9%85%D9%8A%D8%A9%20%7C%20Abozikry%20Skills%22%2C%20%22short_name%22%3A%20%22%D9%85%D9%86%D8%B5%D8%A9%20%D8%A3%D9%86%D8%AA%20%D9%88%D9%86%D8%AD%D9%86%20%D8%A7%D9%84%D8%AA%D8%B9%D9%84%D9%8A%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22dir%22%3A%20%22rtl%22%2C%20%22lang%22%3A%20%22ar%22%2C%20%22background_color%22%3A%20%22%23ffffff%22%2C%20%22theme_color%22%3A%20%22%231a73e8%22%2C%20%22icons%22%3A%20%5B%7B%22src%22%3A%20%22data%3Aimage/svg%2Bxml%2C%253Csvg%2520xmlns%253D%2522http%253A//www.w3.org/2000/svg%2522%2520viewBox%253D%25220%25200%2520192%2520192%2522%253E%253Crect%2520width%253D%2522192%2522%2520height%253D%2522192%2522%2520rx%253D%252236%2522%2520fill%253D%2522%25231a73e8%2522/%253E%253Ctext%2520x%253D%252296%2522%2520y%253D%2522128%2522%2520font-size%253D%2522110%2522%2520text-anchor%253D%2522middle%2522%2520fill%253D%2522%2523fff%2522%2520font-family%253D%2522sans-serif%2522%253E%25D8%25A3%253C/text%253E%253C/svg%253E%22%2C%20%22sizes%22%3A%20%22any%22%2C%20%22type%22%3A%20%22image/svg%2Bxml%22%2C%20%22purpose%22%3A%20%22any%22%7D%5D%7D">
 <meta name="theme-color" content="#1a73e8">
-<meta name="app-version" content="20261216.0925">
+<meta name="app-version" content="20261216.0938">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, viewport-fit=cover">
 <title>منصة أنت ونحن التعليمية | Abozikry Skills</title>
 <meta name="description" content="منصة أنت ونحن التعليمية (Abozikry Skills): منصة عربية للمعلمين والطلاب وأولياء الأمور، فيها نماذج واختبارات إلكترونية وشروح تفاعلية وحصص مباشرة وتدريب على المهارات اللغوية ومتابعة تقدّم الطلاب.">
@@ -18941,7 +18941,7 @@ function dictTeacher(q0, noCheck, list, startIdx){
   const students = ()=>partList().filter(p=>p.on).sort((a,b)=>String(a.n).localeCompare(String(b.n),"ar"));
   const countVal = ()=>{ const n = manual==null ? students().length : manual; return Math.max(1, Math.min(80, n)); };
   function publish(extra){
-    ST.ref.child("dc").set(Object.assign({ on:true, seq, idx:dictIdxOf(cur), wi, n:words.length, endsAt:0, locked, checked, show:(showAns ? String(cur.answer||"") : ""), ts:TS() }, extra||{}));
+    ST.ref.child("dc").set(Object.assign({ on:true, seq, idx:dictIdxOf(cur), wi, n:words.length, endsAt:0, locked, checked, show:(showAns ? String(cur.answer||"") : ""), ap:!!apFlag, ts:TS() }, extra||{}));
   }
   function mount(){
     cur = words[wi]; locked = false; checked = false; results = {}; showAns = false; { const __a = $("ldAns"); if(__a){ __a.style.display = "none"; __a.textContent = ""; } } seq = (ST.dseq = (ST.dseq||0)+1);
@@ -18991,7 +18991,13 @@ function dictTeacher(q0, noCheck, list, startIdx){
   }
   /* التحقق والإظهار عملية واحدة: يُقفل الكتابة ويحكم على كل إجابة، وتظهر الكلمة الصحيحة عند الطالب المخطئ فقط (يقرّر ذلك جهاز الطالب نفسه بعد مقارنة كتابته) */
   /* البلور: يعمل آليًا مع كل «التالية/السابقة»، ويُزال آليًا عند «تحقق للجميع» وعند انتهاء الوقت؛ ويبقى الزر يدويًا في أي وقت */
-  let bl = false;
+  let bl = false, apFlag = false;
+  /* التالية/السابقة: انتقال + بلور + تشغيل صوت الكلمة عند المعلم وعند كل طالب (ap=true في dc تُنشر مع الكلمة الجديدة فقط) */
+  function goWord(step){
+    wi += step; apFlag = true; mount(); apFlag = false; setBlur(true);
+    if(audio){ try{ const pr = audio.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }
+    if(autoT) startTimer();
+  }
   function setBlur(on){ bl = !!on; ov.classList.toggle("ld-blur", bl); const b = $("ldShow"); if(b){ b.classList.toggle("accent", bl); b.textContent = bl ? "👁 بلور (يعمل)" : "👁 بلور"; } try{ localStorage.setItem("lv-blur", bl?"1":"0"); }catch(e){} }
   function doCheck(){
     setBlur(false);
@@ -19040,8 +19046,8 @@ bl = false; try{ bl = localStorage.getItem("lv-blur")==="1"; }catch(e){}
   $("ldBad").addEventListener("click", ()=>{ if(!checked) doCheck(); listNames("bad"); });
   $("ldCount").addEventListener("change", ()=>{ manual = Math.max(1, Math.min(80, Math.round(Number($("ldCount").value)||1))); draw(); });
   $("ldAll").addEventListener("click", ()=>{ manual = null; draw(); });
-  $("ldNext").addEventListener("click", ()=>{ if(wi<words.length-1){ wi++; mount(); setBlur(true); if(autoT) startTimer(); } });
-  $("ldPrev").addEventListener("click", ()=>{ if(wi>0){ wi--; mount(); setBlur(true); if(autoT) startTimer(); } });
+  $("ldNext").addEventListener("click", ()=>{ if(wi<words.length-1) goWord(1); });
+  $("ldPrev").addEventListener("click", ()=>{ if(wi>0) goWord(-1); });
   $("ldClose").addEventListener("click", close);
   mount();
 }
@@ -19066,7 +19072,8 @@ function dictStudent(dc){
   try{ $("lsScore").textContent = rankText(ST.myRank); }catch(e){}
   const fmt = n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
   $("lsNo").textContent = dc.n>1 ? ("الكلمة "+((dc.wi||0)+1)+" من "+dc.n) : "";
-  if(w && w.audioUrl){ audio = new Audio(w.audioUrl); $("lsAudio").innerHTML = '<button type="button" class="chip-btn accent" id="lsPlay">▶ تشغيل</button><button type="button" class="chip-btn" id="lsRestart">⟲ إعادة</button>'; $("lsPlay").addEventListener("click", ()=>{ if(audio.paused) audio.play(); else audio.pause(); }); $("lsRestart").addEventListener("click", ()=>{ try{ audio.currentTime = 0; audio.play(); }catch(e){} }); }
+  if(w && w.audioUrl){ audio = new Audio(w.audioUrl); $("lsAudio").innerHTML = '<button type="button" class="chip-btn accent" id="lsPlay">▶ تشغيل</button><button type="button" class="chip-btn" id="lsRestart">⟲ إعادة</button>'; $("lsPlay").addEventListener("click", ()=>{ if(audio.paused) audio.play(); else audio.pause(); }); $("lsRestart").addEventListener("click", ()=>{ try{ audio.currentTime = 0; audio.play(); }catch(e){} });
+    if(dc.ap){ try{ const pr = audio.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }   /* تشغيل تلقائي عند الانتقال لكلمة جديدة؛ إن منعه المتصفح فزر «▶ تشغيل» متاح */ }
   function paint(){ const t = $("lsText"); t.textContent = text; }
   function push(){ clearTimeout(sendT); sendT = setTimeout(()=>{ try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq }); }catch(e){} }, 200); }
   function add(ch){ if(locked) return; text += ch; paint(); push(); }
