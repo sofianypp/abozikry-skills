@@ -13145,27 +13145,27 @@ let __rcQ = null;
   });
 
   // بند 20: نحسب قائمة الأسئلة غير المجابة (بدل الاكتفاء بتعطيل الزر) لعرضها للطالب عند فشل الإرسال
-  function unansweredLabels(){
-    const list = [];
-    model.data.forEach((q,idx)=>{
+  function isAnswered(q, idx){
       let answered;
       if(q.type==="reading") answered = true;
       else if(q.type==="spellchoice") answered = answers[idx].size>0;
-      else if(q.type==="match") answered = answers[idx].every(a=>a);
+      else if(q.type==="match") answered = answers[idx].filter(Boolean).length >= (q.pairs||[]).length;
       else if(q.type==="classify") answered = answers[idx].size===q.items.length;
       else if(q.type==="spellaudio") answered = answers[idx] && answers[idx].trim().length>0;
       else if(q.type==="grammarreq") answered = answers[idx].length>0;
-      else if(q.type==="mindmap") answered = answers[idx].every((a,ii)=>a || (q.items[ii] && q.items[ii].isLabel));
+      else if(q.type==="mindmap") answered = (q.items||[]).every((it,ii)=>it.isLabel || answers[idx][ii]);
       else if(q.type==="essay") answered = answers[idx] && answers[idx].trim().length>0;
       else answered = answers[idx]!==null;
-      if(!answered && q.type!=="reading") list.push(questionLabelFor(q, idx));
-    });
+      return !!answered;
+  }
+  function unansweredLabels(){
+    const list = [];
+    model.data.forEach((q,idx)=>{ if(q.type!=="reading" && !isAnswered(q, idx)) list.push(questionLabelFor(q, idx)); });
     return list;
   }
   view.__lvAnswered = (box)=>{
     const ids = box.dataset.groupIdxs ? JSON.parse(box.dataset.groupIdxs) : [Number(box.dataset.qidx)];
-    const miss = unansweredLabels();
-    return ids.every(i=>miss.indexOf(questionLabelFor(model.data[i], i))<0);
+    return ids.every(i=>isAnswered(model.data[i], i));
   };
   function questionLabelFor(q, idx){
     if(q.type==="mcq") return q.question || `سؤال اختيار من متعدد #${idx+1}`;
@@ -13349,7 +13349,7 @@ let __rcQ = null;
     // حل (forceRetry) — وتُرصد وتُحلَّل نتائجها وتحدياتها، بينما تُستبدل (لا تُضاف) على سجل
     // النتيجة نفسه أدناه (existing ? Object.assign : push)، فتُحذف تلقائيًا كل بيانات الرصد
     // والتحليل والتحديات الخاصة بالمحاولة السابقة لنفس الطالب على نفس النموذج.
-    if(window.__lvGroupScore && view.closest && view.closest("#lvOverlay")){
+    if(view.__onScore || (window.__lvGroupScore && view.closest && view.closest("#lvOverlay"))){
       const gTotal = model.data.filter(q=>q.type!=="reading").reduce((s,q)=>{
         if(q.type==="match") return s + (q.pairs?q.pairs.length:0);
         if(q.type==="classify") return s + (q.items?q.items.length:0);
@@ -13357,7 +13357,7 @@ let __rcQ = null;
         if(q.type==="spellchoice") return s + (q.correct?(q.correct.size!==undefined?q.correct.size:q.correct.length):0);
         return s + 1;
       }, 0);
-      try{ window.__lvGroupScore({ score, total:gTotal }); }catch(e){ console.error(e); }
+      try{ (view.__onScore || window.__lvGroupScore)({ score, total:gTotal }); }catch(e){ console.error(e); }
       return;                                    // نتيجة المجموعة تُسجَّل باسم المجموعة لا باسم طالب
     }
     const studentRow = DB.students.find(s=>s.username===session.user.username);
@@ -17848,6 +17848,7 @@ async function openStage0(sid, asTeacher, pre){
     else { const [ms, cs] = await Promise.all([ref.child("meta").get(), ref.child("ctl").get()]); meta = ms.val(); ctl = cs.val(); }
   }catch(e){ if(asTeacher) alert("تعذّر الدخول إلى الحصة المباشرة (تحقق من قواعد Firebase للمسار live)."); else toast("تعذّر الاتصال بالحصة… تُعاد المحاولة تلقائيًا"); return; }
   if(!meta || !ctl || ctl.status==="ended"){ toast("انتهت هذه الحصة المباشرة."); resumeClear(); return; }
+  if(ctl.cid) meta = Object.assign({}, meta, { kind:ctl.kind||meta.kind, contentId:ctl.cid });
   const model = findContent(meta);
   if(!model){ if(++OPEN_FAIL > 8){ resumeClear(); toast("تعذّر العثور على محتوى الحصة في بياناتك."); } return; }   // بيانات الطالب قد لم تكتمل بعد التحديث؛ يُعاد المحاولة تلقائيًا
   OPEN_FAIL = 0;
@@ -17869,13 +17870,14 @@ async function openStage0(sid, asTeacher, pre){
   ov.innerHTML = `
     <div class="lv-bar">
       <span class="lv-badge" id="lvLive">● مباشر</span>
-      <span class="lv-title">${esc(meta.title||"")}</span>
+      <span class="lv-title">${esc(ctl.cid ? [model.title, model.grade, model.subject].filter(Boolean).join(" — ") : (meta.title||""))}</span>
       <span class="lv-badge ok" id="lvMode"></span>
       <button class="chip-btn" id="lvFs" title="ملء الشاشة (عندك أنت فقط)">⛶ ملء الشاشة</button>
       ${ST.teacher ? `<span class="lv-badge off" id="lvCount">المتصلون: 0</span>
         <button class="chip-btn" id="lvSideToggle" title="إظهار/إخفاء قائمة المشاركين">👥 القائمة</button>
         <button class="chip-btn" id="lvHandToggle" title="إظهار/إخفاء مؤشر المعلم للطلاب">🖐 مؤشري: متوقف</button>
         <button class="chip-btn" id="lvScrollToggle" title="السماح للطلاب بتحريك (تمرير) الشاشة أو إيقاف ذلك">📜 تمرير الطلاب: مسموح</button>
+        <button class="chip-btn" id="lvSwap" title="عرض نموذج آخر دون إنهاء الحصة">🔁 تغيير النموذج</button>
         <button class="chip-btn" id="lvReset" title="إعادة المحتوى لحالته الأولى عند الجميع">🔄 إعادة ضبط</button>
         <button class="chip-btn" id="lvEnd" style="color:#c62828;">⏹ إنهاء الحصة</button>
         <button class="chip-btn" id="lvHide" title="تصغير: الرجوع للمنصة مع بقاء الحصة مفتوحة">▾ تصغير</button>`
@@ -18169,7 +18171,7 @@ LV.bridgeScript = function(){
 
 /* ---------- حالة السماح ---------- */
 function computeAllowed(){ if(ST.teacher) return true;
-  if(ST.rmOn){ if(ST.quizEnded || !ST.myRoom || (ST.turn && ST.turn.sub)) return false; return turnsOn() ? amHolder() : true; } return !!(ST.allowAll || ST.grants[ST.key] || (ST.rmOn && ST.myRoom)); }
+  if(ST.rmOn){ if(ST.quizEnded || timeUp() || !ST.myRoom || (ST.turn && ST.turn.sub)) return false; return turnsOn() ? amHolder() : true; } return !!(ST.allowAll || ST.grants[ST.key] || (ST.rmOn && ST.myRoom)); }
 /* قفل التمرير يخص الطلاب فقط؛ المعلم يتحرك بحرية وتمريره يظل يُبَث للجميع */
 /* في وضع الغرف: القائد وحده يمرّر (مهما كان زر المعلم العام) */
 function scrollLockedForMe(){ if(!ST || ST.teacher) return false; return ST.rmOn ? !canDrive() : !!ST.scLock; }
@@ -18181,6 +18183,7 @@ function refreshMode(){
   ST.ov.classList.toggle("lv-allowed", ST.allowed && (!ST.teacher || ST.handOn));
   ST.ov.classList.toggle("lv-noscroll", scrollLockedForMe());
   ST.ov.classList.toggle("lv-leader", canDrive());
+  const chn = q("#lvChName", ST.ov); if(chn && ST.myRoom) chn.textContent = "🏠 " + roomName(ST.myRoom);
   paintTurn();
   const scBtn = q("#lvScrollToggle", ST.ov);
   if(scBtn){ scBtn.disabled = !!ST.rmOn; scBtn.textContent = "📜 تمرير الطلاب: " + (ST.rmOn ? "حسب دور كل غرفة" : (ST.scLock ? "موقوف" : "مسموح")); scBtn.classList.toggle("lv-sc-off", !ST.rmOn && !!ST.scLock); }
@@ -18434,7 +18437,8 @@ function attachListeners(){
       else if(bn) bn.remove();
     }
     const ep = Number(c.epoch)||0;
-    if(ep !== ST.epoch){ ST.epoch = ep; ST.mine.clear(); ST.tLog = []; renderContent(); listenEvents(); if(!ST.teacher) toast("أعاد المعلم ضبط المحتوى"); }
+    const swapped = useContent(c);
+    if(ep !== ST.epoch || swapped){ ST.epoch = ep; ST.mine.clear(); ST.tLog = []; renderContent(); listenEvents(); if(ST.teacher) teacherRoomsRedraw(true); else toast(swapped ? "عرض المعلم نموذجًا جديدًا" : "أعاد المعلم ضبط المحتوى"); }
     refreshMode();
   });
   R.child("g").on("value", s=>{ if(!ST) return; ST.grants = s.val() || {}; refreshMode(); });
@@ -18564,6 +18568,7 @@ function bindTeacherUi(){
   const ov = ST.ov;
   q("#lvSearch", ov).addEventListener("input", drawSide);
   qa("#lvPaTabs [data-pa]", ov).forEach(b=>b.addEventListener("click", ()=>{ ST.sideTab = b.dataset.pa; drawSide(); }));
+  q("#lvSwap", ov).addEventListener("click", pickContent);
   q("#lvAllOn", ov).addEventListener("click", ()=>ST.ref.child("ctl/all").set(true));
   { const gb = q("#lvGrBtn", ov); if(gb) gb.addEventListener("click", editGrades); }
   q("#lvAllOff", ov).addEventListener("click", ()=>{ ST.ref.child("ctl/all").set(false); ST.ref.child("g").remove(); });
@@ -18696,10 +18701,9 @@ function paintTurn(){
   const list = qList(ST.viewEl), t = ST.turn, box = list[t.i], mine = amHolder();
   list.forEach((b,i)=>b.classList.toggle("lv-cur", i===t.i));
   const who = membersOf(ST.myRoom).find(p=>p.uh===holderOf(ST.myRoom, t));
-  const type = box && ST.model.data[Number(box.dataset.qidx)].type;
-  const html = t.sub ? "✅ تم تسليم حل الغرفة"
+  const html = timeUp() ? "⏰ انتهى الوقت وسُلِّم الحل" : t.sub ? "✅ تم تسليم حل الغرفة"
     : !box ? '<span>انتهت الأسئلة</span><button type="button" class="chip-btn accent" data-sub="1">📤 تسليم</button>'
-    : mine ? `<span>✋ دورك: السؤال ${t.i+1} من ${list.length}</span>` + (type==="mcq"||type==="tf" ? "" : '<button type="button" class="chip-btn accent" data-next="1">✔ أنهيت سؤالي</button>')
+    : mine ? `<span>✋ دورك: السؤال ${t.i+1} من ${list.length}</span><button type="button" class="chip-btn accent" data-next="1">✔ أنهيت سؤالي</button>`
     : `<span>دور ${esc(who ? who.n : "…")}: السؤال ${t.i+1} من ${list.length}</span>`;
   if(bar.__h !== html){
     bar.__h = html; bar.innerHTML = html;
@@ -18780,6 +18784,78 @@ function mountMirrors(pan){
   slots.forEach(slot=>paintMirror(slot.dataset.live));
 }
 
+/* ---------- مؤقت اختبار الغرف (بتوقيت الخادم) ---------- */
+function timerEnd(){ return (ST && ST.rmOn && ST.rm && ST.rm.timer && Number(ST.rm.timer.end)) || 0; }
+function timeUp(){ const e = timerEnd(); return !!e && now() >= e; }
+function setTimer(min){
+  min = Math.min(180, Math.round(Number(min)||0));
+  if(min<=0){ ST.ref.child("rm/timer").remove(); return; }
+  ST.ref.child("rm/quiz/end").remove();
+  ST.ref.child("rm/timer").set({ end: now() + min*60000 }).then(()=>toast("بدأ المؤقت: "+min+" دقيقة")).catch(()=>toast("تعذّر بدء المؤقت"));
+}
+function tickTimer(){
+  if(!ST) return;
+  let el = q("#lvTimer", ST.ov); const end = timerEnd();
+  if(!end){ if(el) el.remove(); ST.wasUp = false; return; }
+  if(!el){ el = document.createElement("span"); el.id = "lvTimer"; el.className = "lv-badge off"; const bar = q(".lv-bar", ST.ov); bar.insertBefore(el, bar.children[2] || null); }
+  const sec = Math.max(0, Math.ceil((end - now())/1000));
+  el.textContent = "⏱ " + Math.floor(sec/60) + ":" + String(sec%60).padStart(2,"0");
+  const up = sec===0;
+  if(up !== !!ST.wasUp){ ST.wasUp = up; if(!ST.teacher) refreshMode(); }
+  if(up && ST.teacher && !(ST.rm.quiz && ST.rm.quiz.end) && ST.timerFired !== end){ ST.timerFired = end; endGroupQuiz(true); }
+}
+function skipTurn(rid){
+  const m = ST.mir && ST.mir[rid]; if(!m || m.turn.i >= qList(m.el).length) return;
+  ST.ref.child("ev/"+ST.epoch).push().set({ k:"T", n:"المعلم", a:{ t:"next", i:m.turn.i, by:holderOf(rid, m.turn) }, ts:TS(), rm:rid, q:roomSeq() });
+}
+
+/* ---------- تغيير النموذج دون إنهاء الحصة ---------- */
+function qCount(m){ return ((m && m.data) || []).filter(x=>x && x.type!=="reading" && x.type!=="htmlapp").length; }
+function contentOf(kind, id){ return findContent({ kind, contentId:id }); }
+function pickContent(){
+  const old = document.getElementById("lvPick"); if(old){ old.remove(); return; }
+  const all = (DB.models||[]).map(m=>({ m, kind:"model" })).concat((DB.banks||[]).filter(m=>m && m.lesson===true).map(m=>({ m, kind:"lesson" }))).filter(x=>x.m);
+  const g = ST.meta.grade || "";
+  all.sort((a,b)=>(b.m.grade===g) - (a.m.grade===g));
+  const box = document.createElement("div"); box.id = "lvPick"; box.className = "lvr-chartov";
+  box.innerHTML = `<div class="lvr-chartbox" style="max-height:80vh;overflow:auto;width:min(560px,94vw);">
+    <button class="chip-btn danger" data-x="1">✕ إغلاق</button> <input type="search" placeholder="بحث…" style="width:60%;">
+    ${all.map(x=>`<button type="button" class="chip-btn" data-id="${esc(x.m.id)}" data-kind="${x.kind}" style="display:block;width:100%;margin-top:8px;text-align:right;">${x.m.id===ST.model.id?"✔ ":""}${x.kind==="lesson"?"درس":"نموذج"} ${esc(x.m.number==null?"":x.m.number)} — ${esc(x.m.title||"")} — ${esc(x.m.grade||"")} — ${esc(x.m.subject||"")} — ❓ ${qCount(x.m)} سؤال</button>`).join("")}</div>`;
+  ST.ov.appendChild(box);
+  q("[data-x]", box).addEventListener("click", ()=>box.remove());
+  q("input", box).addEventListener("input", e=>{ const t = e.target.value.trim(); qa("[data-id]", box).forEach(b=>b.style.display = b.textContent.indexOf(t)>=0 ? "block" : "none"); });
+  qa("[data-id]", box).forEach(b=>b.addEventListener("click", async ()=>{
+    if(!confirm("تغيير النموذج المعروض؟ ستُمسح الإجابات الحالية، ولا تُحفظ درجاتها إن لم تكن أنهيت الاختبار.")) return;
+    box.remove();
+    try{
+      await ST.ref.child("ctl").update({ cid:b.dataset.id, kind:b.dataset.kind, epoch:(ST.epoch||0)+1 });
+      if(ST.rmOn){
+        ["quiz","board","timer"].forEach(k=>ST.ref.child("rm/"+k).remove());
+        roomList().forEach(r=>rmBase().child(r+"/res").remove().catch(()=>{}));
+      }
+    }catch(e){ console.error(e); toast("تعذّر تغيير النموذج: تحقق من قواعد Firebase للمسار ctl"); }
+  }));
+}
+/* يُستدعى عند وصول ctl: يبدّل محتوى الحصة إن تغيّر */
+function useContent(c){
+  if(!c.cid || (ST.model.id===c.cid)) return false;
+  const m = contentOf(c.kind, c.cid);
+  if(!m){ toast("النموذج الجديد غير متوفر على هذا الجهاز بعد، حدّث الصفحة."); return false; }
+  ST.model = m;
+  const t = q(".lv-title", ST.ov); if(t) t.textContent = (m.title||"") + " — " + (m.grade||"") + (m.subject ? " — "+m.subject : "");
+  ST.meta = Object.assign({}, ST.meta, { kind:c.kind, contentId:c.cid, title:t ? t.textContent : m.title });
+  return true;
+}
+
+/* ---------- حضور الطالب: انقطاع قديم لا يُبقيه «غائبًا»، والمغادرة للخلفية تنقل دوره ---------- */
+function keepPresence(){
+  if(!ST || ST.teacher) return;
+  if(document.hidden){ ST.hiddenAt = ST.hiddenAt || Date.now(); } else ST.hiddenAt = 0;
+  const me0 = ST.parts && ST.parts[ST.key]; if(!me0) return;
+  const want = !(ST.hiddenAt && Date.now() - ST.hiddenAt > 30000);
+  if(!!me0.on !== want) ST.ref.child("p/"+ST.key).update({ on:want }).catch(()=>{});
+}
+
 function roomsInit(){
   ST.viewKey = "off"; ST.tLog = []; ST.joinOrder = []; ST.offSince = {};
   ST.rm = null; ST.ra = {}; ST.myRoom = null; ST.uh = null; ST.rmOn = false; ST.quizEnded = false;
@@ -18794,6 +18870,7 @@ function roomsInit(){
   R.child("dc").on("value", s=>{ if(!ST) return; onDictCtl(s.val()); });
   ST.offs.push(()=>{ try{ R.child("rm").off(); R.child("ra").off(); R.child("dc").off(); }catch(e){} roomsClose(); });
   window.__lvGroupScore = null;
+  ST.timers.push(setInterval(tickTimer, 500), setInterval(keepPresence, 4000));
   if(ST.teacher) roomsTeacherInit(); else roomsStudentInit();
 }
 function roomsClose(){
@@ -18801,7 +18878,7 @@ function roomsClose(){
   Object.keys(RMS.chatRefs).forEach(r=>{ try{ RMS.chatRefs[r].off(); }catch(e){} }); RMS.chatRefs = {}; RMS.chat = {};
   Object.keys(RMS.resRefs).forEach(r=>{ try{ RMS.resRefs[r].off(); }catch(e){} }); RMS.resRefs = {}; RMS.res = {};
   RMS.listen.clear(); RMS.talk.clear(); RMS.msg.clear(); RMS.lists.clear(); dropMirrors(); RMS.bcast = false; RMS.mem = false;
-  ["lvTurn","lvRoomsPanel","lvChatPanel","lvChatBtn","lvStuBar","lvChartOv","lvDictStu","lvRoomBtns"].forEach(id=>{ const el = document.getElementById(id); if(el) el.remove(); });
+  ["lvTurn","lvRoomsPanel","lvChatPanel","lvChatBtn","lvStuBar","lvChartOv","lvPick","lvDictStu","lvRoomBtns"].forEach(id=>{ const el = document.getElementById(id); if(el) el.remove(); });
   const sab = document.getElementById("saBoardOverlay"); if(sab && sab.__lvDict){ try{ sab.__sabClose ? sab.__sabClose() : sab.remove(); }catch(e){} }
   window.__lvGroupScore = null; RMS.open = false; RMS.stuPanel = null; RMS.panel = null;
 }
@@ -18811,7 +18888,7 @@ function onRoomsChanged(){
   ST.rmOn = on;
   ST.myRoom = (on && ST.uh && ST.ra && ST.ra[ST.uh]) ? ST.ra[ST.uh] : null;
   ST.quizEnded = !!(on && ST.rm && ST.rm.quiz && ST.rm.quiz.end);
-  if(ST.teacher){ if(on) autoAssignNew(); teacherRoomsRedraw(); }
+  if(ST.teacher){ if(on) autoAssignNew(); teacherRoomsRedraw(true); }
   else {
     if(prevOn !== on || prevRoom !== ST.myRoom) studentRoomUi();
     refreshMode();
@@ -18900,8 +18977,8 @@ function auPeer(room, other){
   const pc = new RTCPeerConnection({ iceServers:[{ urls:"stun:stun.l.google.com:19302" }, { urls:"stun:stun1.l.google.com:19302" }] });
   const P = { pc, sig, offs:[], other, room, init, el:null, tr:null };
   AU.peers.set(key, P);
-  P.tr = pc.addTransceiver("audio", { direction:"sendrecv" });
-  if(AU.track && AU.talk.has(room)){ try{ P.tr.sender.replaceTrack(AU.track); }catch(e){} }
+  const useTr = tr=>{ P.tr = tr; if(AU.track && AU.talk.has(room)){ try{ tr.sender.replaceTrack(AU.track); }catch(e){} } };
+  if(init) useTr(pc.addTransceiver("audio", { direction:"sendrecv" }));
   pc.ontrack = e=>{
     const el = document.createElement("audio"); el.autoplay = true; el.playsInline = true;
     el.srcObject = (e.streams && e.streams[0]) || new MediaStream([e.track]);
@@ -18922,7 +18999,7 @@ function auPeer(room, other){
       const v = s.val(); if(!v || P.gotOffer === v) return;
       if(P.gotOffer){ auDrop(key); setTimeout(()=>{ if(ST && AU.rooms.has(room)) auPeer(room, other); }, 300); return; }   // عرض جديد: نبني اتصالًا جديدًا
       P.gotOffer = v;
-      try{ await pc.setRemoteDescription(JSON.parse(v)); const a = await pc.createAnswer(); await pc.setLocalDescription(a); await sig.child("answer").set(JSON.stringify(pc.localDescription)); }
+      try{ await pc.setRemoteDescription(JSON.parse(v)); const tr = pc.getTransceivers()[0]; if(tr){ tr.direction = "sendrecv"; useTr(tr); } const a = await pc.createAnswer(); await pc.setLocalDescription(a); await sig.child("answer").set(JSON.stringify(pc.localDescription)); }
       catch(e){ console.warn("rtc answer", e); }
     });
     P.offs.push(()=>sig.child("offer").off("value", ocb));
@@ -18948,10 +19025,11 @@ function auSync(){
 }
 async function auMicStart(){
   if(AU.mic) return true;
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ toast("متصفحك لا يتيح الميكروفون. افتح الرابط في Chrome أو Safari مباشرة (لا من داخل تطبيق) وعبر https", 6000); return false; }
   try{
     AU.stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } });
     AU.track = AU.stream.getAudioTracks()[0]; AU.mic = true; return true;
-  }catch(e){ toast("تعذّر تشغيل الميكروفون: اسمح للمتصفح بالوصول إليه"); return false; }
+  }catch(e){ const n = e && e.name; toast(n==="NotFoundError" ? "لا يوجد ميكروفون متصل بالجهاز" : n==="NotReadableError" ? "الميكروفون مستخدم في تطبيق آخر، أغلقه ثم أعد المحاولة" : "اسمح بالميكروفون من إعدادات الموقع في المتصفح ثم أعد المحاولة", 6000); return false; }
 }
 function auMicStop(){
   AU.mic = false; try{ AU.stream && AU.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
@@ -19034,32 +19112,51 @@ function quizWatch(){
   }
   if(quiz && quiz.end && seq && seq !== RMS.lastQuiz){
     RMS.lastQuiz = seq;
-    // قائد الغرفة (أول عضو بحسب البصمة) يحسب درجة المجموعة من حلّها المشترك ويرفعها
-    const rid = ST.myRoom; if(!rid) return;
-    const online = membersOf(rid).filter(p=>p.on).map(p=>p.uh).sort();
-    if(online[0] === ST.uh){ try{ if(ST.viewEl && ST.viewEl.__lvSubmit) ST.viewEl.__lvSubmit(); }catch(e){ console.error(e); } }
   }
   if(ST.rm.board && JSON.stringify(ST.rm.board) !== JSON.stringify(RMS.lastBoard)){ RMS.lastBoard = ST.rm.board; showChart(ST.rm.board); }
 }
-function endGroupQuiz(){
+async function computeRooms(){
+  const out = {}; if(htmlOnly()) return out;
+  const evs = [], seq = roomSeq();
+  try{ (await ST.ref.child("ev/"+ST.epoch).get()).forEach(c=>{ evs.push(c.val()); }); }catch(e){ console.error(e); return out; }
+  for(const rid of roomList()){
+    let m = null;
+    try{
+      m = buildMirror(rid+"_s"); document.body.appendChild(m.el); m.el.style.cssText = "position:fixed;left:-9999px;top:0;width:760px;";
+      evs.forEach(v=>{
+        if(!v || !v.a || v.rm!==rid || Number(v.q||0)!==seq || v.a.t==="hx" || v.a.t==="next" || v.a.t==="sub") return;
+        const keep = ST.viewEl; ST.viewEl = m.el;
+        try{ applyAction(v.a, true); }catch(e){ console.error(e); } finally{ ST.viewEl = keep; }
+      });
+      m.el.__onScore = r=>{ out[rid] = r; };
+      await m.el.__lvSubmit();
+    }catch(e){ console.error(e); }
+    if(m) m.el.remove();
+  }
+  return out;
+}
+function endGroupQuiz(auto){
   if(!ST.rmOn){ toast("فعّل الغرف أولًا."); return; }
-  if(!confirm("إنهاء الاختبار الآن وإظهار نتائج المجموعات؟")) return;
+  if(auto !== true && !confirm("إنهاء الاختبار الآن وإظهار نتائج المجموعات؟")) return;
   const seq = ((ST.rm.quiz && ST.rm.quiz.seq) || 0) + 1;
   ST.ref.child("rm/board").remove();
   ST.ref.child("rm/quiz").set({ end:TS(), seq });
   const rl = roomList();
   toast("جارٍ جمع نتائج المجموعات…");
   setTimeout(async ()=>{
-    const board = [];
+    if(!ST) return;
+    const board = [], calc = await computeRooms();
     for(const rid of rl){
-      let v = null; try{ v = (await rmBase().child(rid+"/res").get()).val(); }catch(e){}
+      let v = calc[rid] ? { s:calc[rid].score, t:calc[rid].total } : null;
+      if(v) rmBase().child(rid+"/res").set({ s:v.s, t:v.t, by:"المعلم", at:TS() }).catch(()=>{});
+      else try{ v = (await rmBase().child(rid+"/res").get()).val(); }catch(e){}
       const mem = membersOf(rid);
       board.push({ id:rid, n:roomName(rid), s: v ? Number(v.s)||0 : 0, t: v ? Number(v.t)||0 : 0, ok: !!v, m: mem.map(p=>p.n), cls: dominant(mem.map(p=>p.cls)) });
     }
     board.sort((a,b)=>(b.s-a.s) || String(a.n).localeCompare(String(b.n),"ar"));
     await ST.ref.child("rm/board").set(board);
     saveGroupResults(board);
-  }, 5000);
+  }, 3000);
 }
 function dominant(a){ const c = {}; a.filter(Boolean).forEach(x=>c[x] = (c[x]||0)+1); let b = "", n = 0; Object.keys(c).forEach(k=>{ if(c[k] > n){ n = c[k]; b = k; } }); return b; }
 function saveGroupResults(board){
@@ -19068,23 +19165,27 @@ function saveGroupResults(board){
     meta.groupResults = Array.isArray(meta.groupResults) ? meta.groupResults : [];
     board.forEach((b,i)=>{ if(!b.ok) return;
       meta.groupResults.push({ id:"g"+Date.now().toString(36)+i, sid:ST.sid, modelId:m.id||"", title:(ST.meta && ST.meta.title) || m.title || "", modelNumber:m.number==null?"":m.number,
-        term:m.term||"", grade:m.grade||"", subject:m.subject||"", cls:b.cls||"", group:b.n, members:b.m||[], score:b.s, total:b.t, rank:i+1, date:new Date().toLocaleDateString("ar-EG"), at:Date.now(), teacher:me() });
+        term:m.term||"", grade:m.grade||"", subject:m.subject||"", cls:b.cls||"", group:b.n, members:b.m||[], score:b.s, total:b.t, rank:rankOf(board, b), date:new Date().toLocaleDateString("ar-EG"), at:Date.now(), teacher:me() });
     });
     saveDB(); flushSaveDBNow();
     toast("حُفظت نتائج المجموعات في «نتائج المجموعات».");
   }catch(e){ console.error(e); }
 }
+const ORDINALS = ["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر"];
+const placeName = r => "المركز " + (ORDINALS[r-1] || r);
+const pctOf = b => b.t ? Math.round(b.s/b.t*100) : 0;
+function rankOf(board, b){ return 1 + new Set(board.map(pctOf).filter(v=>v>pctOf(b))).size; }   // المتساويتان في المركز نفسه
 function showChart(board){
   try{
-    const W = 760, rowH = 54, H = 90 + board.length*rowH, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,W,H);
+    board = Object.values(board).slice().sort((a,b)=>pctOf(b)-pctOf(a));
+    const W = 760, rowH = 70, H = 80 + board.length*rowH, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0,0,W,H); g.direction = "rtl";
     g.fillStyle = "#111"; g.font = "bold 26px Tahoma,Arial"; g.textAlign = "center"; g.fillText("نتائج المجموعات", W/2, 40);
-    const mx = Math.max(1, ...board.map(b=>b.t||b.s||1)), left = 170, right = W-30, cols = ["#2563eb","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#db2777","#4d7c0f"];
+    const cols = ["#2563eb","#16a34a","#d97706","#dc2626","#7c3aed","#0891b2","#db2777","#4d7c0f"];
     board.forEach((b,i)=>{
-      const y = 70 + i*rowH, w = Math.max(4, (right-left) * (b.s/mx));
-      g.fillStyle = cols[i%cols.length]; g.fillRect(left, y, w, rowH-18);
-      g.fillStyle = "#111"; g.font = "bold 18px Tahoma,Arial"; g.textAlign = "right"; g.fillText((i+1)+". "+b.n, left-10, y+(rowH-18)/2+6);
-      g.textAlign = "left"; g.fillText(b.s+(b.t?" / "+b.t:""), left+w+8, y+(rowH-18)/2+6);
+      const y = 70 + i*rowH, w = Math.max(4, (W-60) * pctOf(b)/100);
+      g.fillStyle = "#111"; g.font = "bold 20px Tahoma,Arial"; g.textAlign = "right"; g.fillText(placeName(rankOf(board,b)) + ": " + b.n + " — " + pctOf(b) + "%", W-30, y+20);
+      g.fillStyle = cols[i%cols.length]; g.fillRect(W-30-w, y+32, w, 18);
     });
     const url = cv.toDataURL("image/png");
     let ov = document.getElementById("lvChartOv"); if(ov) ov.remove();
@@ -19139,12 +19240,13 @@ function teacherRoomsRedraw(soft){
     const mem = membersOf(rid), res = RMS.res[rid];
     return `<div class="lvr-card">
       <div class="lvr-card-head"><input type="text" class="lvr-name" data-rn="${esc(rid)}" value="${esc(roomName(rid))}" title="اضغط لتغيير اسم المجموعة"><span class="lvr-count">${mem.length} طالب</span>
+        ${ic("", 'data-ren="'+esc(rid)+'"', "✏️", "تغيير اسم المجموعة", false)}
         ${ic("", 'data-listen="'+esc(rid)+'"', "🎧", RMS.listen.has(rid) ? "السماعة تعمل على هذه الغرفة فقط — اضغط للإيقاف" : "السماع لهذه الغرفة وحدها", RMS.listen.has(rid))}
         ${ic("", 'data-talk="'+esc(rid)+'"', "🎤", RMS.talk.has(rid) ? "تتحدث الآن مع هذه الغرفة فقط — اضغط للإيقاف" : "التحدث مع هذه الغرفة وحدها", RMS.talk.has(rid))}
         ${ic("", 'data-msg="'+esc(rid)+'"', "💬", "مراسلة هذه الغرفة وحدها", RMS.msg.has(rid))}
         ${ic("", 'data-list="'+esc(rid)+'"', "☰", "قائمة طلاب الغرفة", RMS.lists.has(rid))}
         ${ic("", 'data-full="'+esc(rid)+'"', "⛶", "فتح الغرفة: عرض النموذج وحلّ أعضائها ومؤشراتهم", false)}</div>
-      <div class="lvr-turn" data-turn="${esc(rid)}"></div>
+      <div><span class="lvr-turn" data-turn="${esc(rid)}"></span> ${htmlOnly()?"":`<button type="button" class="chip-btn" data-skip="${esc(rid)}" title="تمرير الدور للطالب التالي">⏭ تخطي الدور</button>`}</div>
       ${htmlOnly() ? '<div class="lvr-empty">لا تتوفر معاينة مصغرة للشروح التفاعلية. افتح الغرفة لمتابعتها.</div>' : `<div class="lvr-live" data-live="${esc(rid)}"></div>`}
       ${RMS.lists.has(rid) ? `<div class="lvr-members">${mem.length ? mem.map(p=>memHTML(rid,p,rl)).join("") : '<span class="lvr-empty">لا طلاب</span>'}</div>` : ""}
       ${RMS.msg.has(rid) ? chatBlock(rid) : ""}
@@ -19158,6 +19260,7 @@ function teacherRoomsRedraw(soft){
     pan.innerHTML = `<div class="lvr-dockbar">
         <input type="text" class="lvr-name" data-rn="${esc(rid)}" value="${esc(roomName(rid))}" title="اسم المجموعة">
         <span class="lvr-count">${mem.length} طالب</span>
+        ${ic("", 'data-ren="'+esc(rid)+'"', "✏️", "تغيير اسم المجموعة", false)}
         ${ic("", 'data-listen="'+esc(rid)+'"', "🎧", RMS.listen.has(rid) ? "السماعة تعمل — اضغط للإيقاف" : "السماع لهذه الغرفة وحدها", RMS.listen.has(rid))}
         ${ic("", 'data-talk="'+esc(rid)+'"', "🎤", RMS.talk.has(rid) ? "تتحدث الآن — اضغط للإيقاف" : "التحدث مع هذه الغرفة وحدها", RMS.talk.has(rid))}
         ${ic("", 'data-msg="'+esc(rid)+'"', "💬", "مراسلة هذه الغرفة وحدها", RMS.msg.has(rid))}
@@ -19176,6 +19279,9 @@ function teacherRoomsRedraw(soft){
       <label>عدد الغرف <input type="number" id="lvrN" min="1" max="30" value="${n}" style="width:70px;"></label>
       <button class="chip-btn accent" id="lvrSplit">${ST.rmOn?"🔀 تقسيم عشوائي جديد":"🏠 تفعيل الغرف (تقسيم عشوائي)"}</button>
       <button class="chip-btn" id="lvrRegroup" ${ST.rmOn?"":"disabled"}>⤺ إعادة التجميع في غرفة واحدة</button>
+      <label>⏱ دقائق <input type="number" id="lvrMin" min="1" max="180" value="${esc(RMS.min||10)}" style="width:70px;"></label>
+      <button class="chip-btn" id="lvrTimerGo" ${ST.rmOn?"":"disabled"}>▶ بدء المؤقت</button>
+      ${ST.rm && ST.rm.timer ? '<button class="chip-btn" id="lvrTimerStop">إلغاء المؤقت</button>' : ""}
       <button class="chip-btn" id="lvrEnd" ${ST.rmOn?"":"disabled"}>🏁 إنهاء الاختبار وعرض النتائج</button>
       <span class="lvr-allbtns" title="التحكم بكل الغرف في وقت واحد">
         ${ic("", 'id="lvrAllHear" '+(ST.rmOn?"":"disabled"), "🎧", "السماع لكل الغرف في وقت واحد", ST.rmOn && allOf(RMS.listen))}
@@ -19205,6 +19311,11 @@ function teacherRoomsRedraw(soft){
   qa("[data-full]", pan).forEach(b=>b.addEventListener("click", ()=>{ RMS.view = RMS.view==="grid" ? b.dataset.full : "grid"; teacherRoomsRedraw(); }));
   qa("[data-list]", pan).forEach(b=>b.addEventListener("click", ()=>{ const r = b.dataset.list; if(RMS.lists.has(r)) RMS.lists.delete(r); else RMS.lists.add(r); teacherRoomsRedraw(); }));
   mountMirrors(pan);
+  qa("[data-ren]", pan).forEach(b=>b.addEventListener("click", ()=>{ const r = b.dataset.ren, n = prompt("اسم المجموعة الجديد:", roomName(r)); if(n!==null) renameRoom(r, n); }));
+  qa("[data-skip]", pan).forEach(b=>b.addEventListener("click", ()=>skipTurn(b.dataset.skip)));
+  onc("lvrTimerGo", ()=>setTimer($("lvrMin").value));
+  onc("lvrTimerStop", ()=>setTimer(0));
+  { const mi = $("lvrMin"); if(mi) mi.addEventListener("input", ()=>{ RMS.min = mi.value; }); }
   qa("[data-lead]", pan).forEach(b=>b.addEventListener("click", ()=>setLeader(b.dataset.lead, b.dataset.uh)));
   qa("[data-mv]", pan).forEach(s=>s.addEventListener("change", ()=>moveStudent(s.dataset.mv, s.value)));
   qa("[data-send]", pan).forEach(b=>b.addEventListener("click", ()=>{ const i = q('input[data-draft="'+b.dataset.send+'"]', pan); chatSend(b.dataset.send, i.value, true); i.value = ""; RMS.draft[b.dataset.send] = ""; }));
@@ -19480,7 +19591,7 @@ LV.renderGroupResults = function(view, role){
     $("gfBody").innerHTML = Object.keys(byTest).sort((a,b)=>(byTest[b][0].at||0)-(byTest[a][0].at||0)).map(k=>{
       const a = byTest[k].slice().sort((x,y)=>(y.score-x.score)||String(x.group).localeCompare(String(y.group),"ar")), h = a[0];
       return `<h3 style="margin-top:18px;">${esc(h.title||"اختبار")} — ${esc(h.grade||"")} — ${esc(h.term||"")} <small style="opacity:.7">(${esc(h.date||"")})</small></h3>` +
-        tableHTML(["الترتيب","المجموعة","الفصل","الأعضاء","الدرجة","من","النسبة"], a.map((r,i)=>[i+1, esc(r.group), esc(r.cls||"—"), esc((r.members||[]).join("، ")), r.score, r.total, r.total?Math.round(r.score/r.total*100)+"%":"—"]));
+        tableHTML(["الترتيب","المجموعة","الفصل","الأعضاء","الدرجة","من","النسبة"], a.map((r,i)=>["المركز " + (["الأول","الثاني","الثالث","الرابع","الخامس","السادس","السابع","الثامن","التاسع","العاشر"][(r.rank||i+1)-1] || r.rank), esc(r.group), esc(r.cls||"—"), esc((r.members||[]).join("، ")), r.score, r.total, r.total?Math.round(r.score/r.total*100)+"%":"—"]));
     }).join("");
   }
   ["gfTerm","gfGrade","gfCls"].forEach(id=>$(id).addEventListener("change", draw));
@@ -19753,7 +19864,7 @@ LV.renderTeacher = async function(view, role){
     else box.innerHTML = list.map(m=>`<div class="student-model-card ${S.kind==="lesson"?"lesson-card":""} ${m.id===S.contentId?"sel":""}" data-id="${esc(m.id)}" title="${esc((m.title||"")+" — "+(m.grade||"")+" — "+(m.subject||""))}">
       <div class="smc-kind">${S.kind==="lesson"?"درس":"نموذج"}</div><div class="smc-num">${esc(m.number==null?"":m.number)}</div>
       ${m.customTitle?`<div class="smc-title" style="font-size:12px;font-weight:800;text-align:center;padding:0 4px;word-break:break-word;">${esc(m.title)}</div>`:""}
-      <div class="smc-subject">${esc(m.subject||"—")}</div></div>`).join("");
+      <div class="smc-subject">${esc(m.subject||"—")}</div>${S.kind==="lesson"?"":`<div style="font-size:11px;font-weight:800;">❓ ${qCount(m)} سؤال</div>`}</div>`).join("");
     qa(".student-model-card", box).forEach(c=>c.addEventListener("click", ()=>{
       S.contentId = c.dataset.id;
       const m = allContent().find(x=>x.id===S.contentId);
@@ -19761,7 +19872,7 @@ LV.renderTeacher = async function(view, role){
       drawCards();
     }));
     const m = allContent().find(x=>x.id===S.contentId);
-    $("lvsPicked").textContent = m ? ("المحدد: "+(m.title||"")+" — "+(m.grade||"")+" — "+(m.term||"")+(m.subject?" — "+m.subject:"")) : "";
+    $("lvsPicked").textContent = m ? ("المحدد: "+(m.title||"")+" — "+(m.grade||"")+" — "+(m.term||"")+(m.subject?" — "+m.subject:"") + (S.kind==="lesson"?"":" — عدد الأسئلة: "+qCount(m))) : "";
   }
 
   /* ----- الجمهور: الصف ← الفصل ← الطالب ----- */
