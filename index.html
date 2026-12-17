@@ -1057,6 +1057,15 @@
 .lvr-stubar{ position:fixed; left:14px; bottom:14px; z-index:100150; display:flex; gap:8px; }
 .lvr-stubar .lvr-ic{ position:relative; width:52px; height:52px; border-radius:50%; border:2px solid var(--ink,#111); background:#fff; font-size:22px; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.25); }
 .lvr-stubar .lvr-ic.dot::after{ content:""; position:absolute; top:2px; right:2px; width:13px; height:13px; border-radius:50%; background:#e53935; border:2px solid #fff; }
+.lvr-live{ height:360px; overflow:auto; border:1.5px solid #cfd8d4; border-radius:8px; background:#fff; }
+.lv-mirror{ width:760px; padding:10px; pointer-events:none; flex:none !important; }
+.lv-mirror > h2, .lv-mirror > p, .lv-mirror > .chip-btn, .lv-mirror > .primary-btn, .lv-mirror > .msg{ display:none !important; }
+.lv-mirror .lv-cur, #lvView .qitem.lv-cur{ outline:3px solid #1a73e8; outline-offset:2px; }
+#lvView.lv-turn .qitem:not(.lv-cur){ pointer-events:none !important; opacity:.5; }
+.lvr-turn{ font-weight:800; font-size:13px; color:#0d47d9; }
+.lvr-grid.g2,.lvr-grid.g3,.lvr-grid.g4{ grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr)) !important; }
+#lvTurn{ position:fixed; bottom:14px; left:50%; transform:translateX(-50%); z-index:100140; display:flex; gap:10px; align-items:center; background:#fff; border:2.5px solid #111; border-radius:999px; padding:8px 16px; font-weight:800; white-space:nowrap; }
+@media (max-width:600px){ #lvTurn{ bottom:80px; font-size:13px; } }
 .lvr-chatpanel{ bottom:76px !important; }
 </style>
 <style id="a11yBasics">
@@ -13153,6 +13162,11 @@ let __rcQ = null;
     });
     return list;
   }
+  view.__lvAnswered = (box)=>{
+    const ids = box.dataset.groupIdxs ? JSON.parse(box.dataset.groupIdxs) : [Number(box.dataset.qidx)];
+    const miss = unansweredLabels();
+    return ids.every(i=>miss.indexOf(questionLabelFor(model.data[i], i))<0);
+  };
   function questionLabelFor(q, idx){
     if(q.type==="mcq") return q.question || `سؤال اختيار من متعدد #${idx+1}`;
     if(q.type==="tf") return q.statement || `سؤال صواب وخطأ #${idx+1}`;
@@ -17977,7 +17991,8 @@ function applyScroll(v){
 
 function renderContent(){
   const view = ST.viewEl;
-  const m = Object.assign({}, ST.model, { testMode:false, testDuration:0, scheduledAt:0 });
+  const m = examView() ? examModel() : Object.assign({}, ST.model, { testMode:false, testDuration:0, scheduledAt:0 });
+  ST.turn = { i:0, by:null }; ST.shownTurn = -1;
   const orig = Math.random; Math.random = mulberry32((ST.seed + ST.epoch*7919)>>>0);
   try{ renderSolveView(view, m, true); }
   catch(e){ console.error(e); view.innerHTML = '<div class="msg show err">تعذّر عرض المحتوى في الحصة المباشرة.</div>'; }
@@ -18043,7 +18058,7 @@ function onFrameMsg(e){
   const i = frameIdx(e.source); if(i<0) return;
   if(d.type==="ready"){
     ST.fr[i] = { ready:true };
-    toFrame(i, { type:"mode", allowed:ST.allowed, noScroll:scrollLockedForMe(), leader:isLeader() });
+    toFrame(i, { type:"mode", allowed:ST.allowed, noScroll:scrollLockedForMe(), leader:canDrive() });
     (ST.fq[i]||[]).forEach(m=>toFrame(i, m)); ST.fq[i] = [];
   } else if(d.type==="ev"){ emit({ t:"hx", i, a:d.a }); }
   else if(d.type==="sc"){ if(canSendScroll() && !(ST.teacher && ST.rmOn)) ST.ref.child("c/_hs"+i+scrollSfx()).set({ k:ST.key, f:d.f, t:TS() }); }
@@ -18153,10 +18168,11 @@ LV.bridgeScript = function(){
 };
 
 /* ---------- حالة السماح ---------- */
-function computeAllowed(){ if(ST.teacher) return true; if(ST.rmOn && ST.quizEnded) return false; return !!(ST.allowAll || ST.grants[ST.key] || (ST.rmOn && ST.myRoom)); }
+function computeAllowed(){ if(ST.teacher) return true;
+  if(ST.rmOn){ if(ST.quizEnded || !ST.myRoom || (ST.turn && ST.turn.sub)) return false; return turnsOn() ? amHolder() : true; } return !!(ST.allowAll || ST.grants[ST.key] || (ST.rmOn && ST.myRoom)); }
 /* قفل التمرير يخص الطلاب فقط؛ المعلم يتحرك بحرية وتمريره يظل يُبَث للجميع */
 /* في وضع الغرف: القائد وحده يمرّر (مهما كان زر المعلم العام) */
-function scrollLockedForMe(){ if(!ST || ST.teacher) return false; return ST.rmOn ? !isLeader() : !!ST.scLock; }
+function scrollLockedForMe(){ if(!ST || ST.teacher) return false; return ST.rmOn ? !canDrive() : !!ST.scLock; }
 function refreshMode(){
   if(!ST) return;
   const was = ST.allowed;
@@ -18164,11 +18180,12 @@ function refreshMode(){
   ST.ov.classList.toggle("lv-ro", !ST.allowed);
   ST.ov.classList.toggle("lv-allowed", ST.allowed && (!ST.teacher || ST.handOn));
   ST.ov.classList.toggle("lv-noscroll", scrollLockedForMe());
-  ST.ov.classList.toggle("lv-leader", isLeader());
+  ST.ov.classList.toggle("lv-leader", canDrive());
+  paintTurn();
   const scBtn = q("#lvScrollToggle", ST.ov);
-  if(scBtn){ scBtn.disabled = !!ST.rmOn; scBtn.textContent = "📜 تمرير الطلاب: " + (ST.rmOn ? "بيد قادة الغرف" : (ST.scLock ? "موقوف" : "مسموح")); scBtn.classList.toggle("lv-sc-off", !ST.rmOn && !!ST.scLock); }
+  if(scBtn){ scBtn.disabled = !!ST.rmOn; scBtn.textContent = "📜 تمرير الطلاب: " + (ST.rmOn ? "حسب دور كل غرفة" : (ST.scLock ? "موقوف" : "مسموح")); scBtn.classList.toggle("lv-sc-off", !ST.rmOn && !!ST.scLock); }
   const rb = q("#lvRoomBadge", ST.ov);
-  if(rb && ST.rmOn && ST.myRoom) rb.textContent = "🏠 غرفتك: " + roomName(ST.myRoom) + (isLeader() ? " | ⭐ أنت القائد" : "");
+  if(rb && ST.rmOn && ST.myRoom) rb.textContent = "🏠 غرفتك: " + roomName(ST.myRoom) + (isLeader() ? " | ⭐ قائد" : "");
   const badge = q("#lvMode", ST.ov);
   if(badge){
     const set = (l, s, cls)=>{ badge.innerHTML = '<span class="lv-long">'+l+'</span><span class="lv-short">'+s+'</span>'; if(cls) badge.className = cls; };
@@ -18177,11 +18194,11 @@ function refreshMode(){
     else { set("👁 وضع المشاهدة — بانتظار منحك المؤشر", "👁 مشاهدة", "lv-badge off"); }
   }
   if(!ST.teacher && was !== ST.allowed){
-    toast(ST.allowed ? "✋ منحك المعلم مؤشر اليد، يمكنك التفاعل الآن" : "تم سحب مؤشر اليد منك");
+    toast(ST.rmOn ? (ST.allowed ? "✋ جاء دورك" : "انتهى دورك") : (ST.allowed ? "✋ منحك المعلم مؤشر اليد، يمكنك التفاعل الآن" : "تم سحب مؤشر اليد منك"));
     if(!ST.allowed){ try{ ST.ref.child("c/"+ST.key).remove(); }catch(e){} }
   }
   updateMyHand();
-  Object.keys(ST.fr).forEach(i=>{ if(ST.fr[i] && ST.fr[i].ready) toFrame(+i, { type:"mode", allowed:ST.allowed, noScroll:scrollLockedForMe(), leader:isLeader() }); });
+  Object.keys(ST.fr).forEach(i=>{ if(ST.fr[i] && ST.fr[i].ready) toFrame(+i, { type:"mode", allowed:ST.allowed, noScroll:scrollLockedForMe(), leader:canDrive() }); });
   if(ST.teacher) drawSide();
 }
 
@@ -18262,6 +18279,7 @@ function attachInput(){
     const p = pathOf(e.target, ST.viewEl); if(p!=null) emit({t:"d", s:ST.dragSrc, p});
   });
   on(ST.ov, "dragend", e=>{ if(trusted(e)) ST.dragSrc = null; });
+  on(ST.ov, "click", autoNext);
 
   // توصيل الأسئلة بخط (النقطة .dot) — فأرة أو لمس
   const lineStart = e=>{ if(!trusted(e)) return; const d = e.target.closest && e.target.closest(".dot"); if(d && inView(d)) ST.lineSrc = pathOf(d, ST.viewEl); };
@@ -18326,7 +18344,7 @@ ST.ov.addEventListener("touchmove", e=>{
   };
   // الطالب غير المأذون له لا يستطيع التمرير (عجلة الفأرة/اللمس/لوحة المفاتيح): التمرير مشروط بمنح المؤشر
   const noScroll = e=>{
-    if(!ST || !e.isTrusted || (ST.rmOn && !ST.teacher ? isLeader() : ST.allowed)) return;
+    if(!ST || !e.isTrusted || (ST.rmOn && !ST.teacher ? canDrive() : ST.allowed)) return;
     if(e.type==="keydown" && !/^(ArrowUp|ArrowDown|PageUp|PageDown|Home|End| |Spacebar)$/.test(e.key)) return;
     e.preventDefault(); e.stopPropagation();
   };
@@ -18354,8 +18372,9 @@ function fakeLine(dot, card){
   document.dispatchEvent(new MouseEvent("mouseup", { bubbles:true, cancelable:true, clientX:b.x, clientY:b.y, view:window }));
   if(ST.rmOn){ ST.noScrollUntil = Date.now() + 300; ST.stageEl.scrollTop = keepTop; }
 }
-function applyAction(a){
+function applyAction(a, mirror){
   if(!ST || !a) return;
+  if(!mirror && (a.t==="next" || a.t==="sub")){ if(ST.turn && turnEvent(ST.turn, a)) refreshMode(); return; }
   ST.replaying = true;
   try{
     const el = resolvePath(a.p, ST.viewEl);
@@ -18365,7 +18384,8 @@ function applyAction(a){
     else if(a.t==="c" && el) el.dispatchEvent(new MouseEvent("click", { bubbles:true, cancelable:true, view:window }));
     else if(a.t==="v" && el){ el.value = a.v; el.dispatchEvent(new Event("input", { bubbles:true })); el.dispatchEvent(new Event("change", { bubbles:true })); }
     else if(a.t==="d"){ const s = resolvePath(a.s, ST.viewEl); if(s && el) fakeDnD(s, el); }
-    else if(a.t==="l"){ const s = resolvePath(a.s, ST.viewEl); if(s && el) fakeLine(s, el); }
+    else if(a.t==="l"){ const s = resolvePath(a.s, ST.viewEl);
+      if(s && el){ if(!mirror) fakeLine(s, el); else { const d = el.querySelector(".dot"); if(d){ s.click(); d.click(); } } } }
   }catch(e){ console.warn("live apply", e); }
   finally{ ST.replaying = false; }
   placeAll();
@@ -18373,9 +18393,9 @@ function applyAction(a){
 
 /* ---------- الاستماع إلى Firebase ---------- */
 function listenEvents(){
-  if(ST.evRef){ try{ ST.evRef.off(); }catch(e){} }
+  if(ST.evRef){ try{ ST.evRef.off("child_added", ST.evCb); }catch(e){} }
   ST.evRef = ST.ref.child("ev/"+ST.epoch);
-  ST.evRef.on("child_added", snap=>{
+  ST.evCb = ST.evRef.on("child_added", snap=>{
     if(!ST || ST.mine.has(snap.key)) return;
     const v = snap.val(); if(!v || !v.a) return;
     // حلّ كل غرفة (وكل تقسيم) لا يظهر خارجها
@@ -18577,7 +18597,7 @@ async function endSession(sid, wait){
    - الصوت: WebRTC بين طلاب الغرفة الواحدة (تشبيك كامل)، والتأشير عبر Firebase. المعلم يفتح السماعة على غرفة أو أكثر.
    ===================================================================================================== */
 const ROOM_N_DEFAULT = 4;
-const RMS = { chat:{}, chatRefs:{}, res:{}, resRefs:{}, draft:{}, view:"grid", open:false, listen:new Set(), talk:new Set(), msg:new Set(), bcast:false, mem:false, lastBoard:null, lastQuiz:0, dictSeen:0, panel:null, stuPanel:null };
+const RMS = { chat:{}, chatRefs:{}, res:{}, resRefs:{}, draft:{}, view:"grid", open:false, listen:new Set(), talk:new Set(), msg:new Set(), lists:new Set(), bcast:false, mem:false, lastBoard:null, lastQuiz:0, dictSeen:0, panel:null, stuPanel:null };
 const AU = { peers:new Map(), rooms:new Map(), stream:null, track:null, mic:false, box:null, talk:new Set(), deaf:false };
 const rmBase = ()=>db().ref("liveRooms/"+orgId()+"/"+ST.sid);
 function roomList(){ const n = Math.max(1, Math.min(30, Number(ST.rm && ST.rm.n) || ROOM_N_DEFAULT)); const a = []; for(let i=1;i<=n;i++) a.push("r"+i); return a; }
@@ -18593,8 +18613,8 @@ function teacherPrivate(){ return !!(ST && ST.teacher && ST.rmOn && !ST.viewRoom
 function leadOf(rid){ return (ST.rm && ST.rm.lead && ST.rm.lead[rid]) || null; }
 function isLeader(){ if(!ST || ST.teacher || !ST.rmOn || !ST.myRoom || !ST.uh) return false; const l = leadOf(ST.myRoom); return !!(l && l.uh === ST.uh); }
 function scrollSfx(){ return ST.rmOn ? "_" + ST.myRoom : ""; }
-function canSendScroll(){ return !!(ST && (ST.rmOn ? isLeader() : (ST.allowed && !scrollLockedForMe()))); }
-function fromMyLeader(v){ const l = leadOf(ST.myRoom), p = ST.parts && ST.parts[v.k]; return !!(l && p && p.uh === l.uh); }
+function canSendScroll(){ return !!(ST && (ST.rmOn ? canDrive() : (ST.allowed && !scrollLockedForMe()))); }
+function fromMyLeader(v){ const p = ST.parts && ST.parts[v.k]; return !!(p && p.uh && p.uh === driverUh()); }
 /* ترتيب دخول الطلاب كما رآه المعلم (لا يتغير بإعادة الاتصال) */
 function noteJoinOrder(){
   ST.joinOrder = ST.joinOrder || [];
@@ -18606,6 +18626,10 @@ function ensureLeaders(){
   if(!ST || !ST.teacher || !ST.rmOn || !ST.rm) return;
   noteJoinOrder(); ST.offSince = ST.offSince || {};
   roomList().forEach(rid=>{
+    const old = Object.values((ST.rm.order && ST.rm.order[rid]) || {}), inRoom = membersOf(rid).map(p=>p.uh);
+    const ord = old.filter(u=>inRoom.indexOf(u)>=0);
+    ST.joinOrder.concat(inRoom).forEach(u=>{ if(inRoom.indexOf(u)>=0 && ord.indexOf(u)<0) ord.push(u); });
+    if(ord.join()!==old.join()) ST.ref.child("rm/order/"+rid).set(ord);
     const mem = membersOf(rid), l = leadOf(rid), cur = l && mem.find(p=>p.uh===l.uh);
     if(cur){
       if(cur.on){ delete ST.offSince[cur.uh]; return; }
@@ -18621,6 +18645,139 @@ function setLeader(rid, uh){ ST.ref.child("rm/lead/"+rid).set({ uh, m:1 }); }
 function memHTML(rid, p, rl){
   const l = leadOf(rid), on = !!(l && l.uh===p.uh);
   return `<span class="lvr-mem ${p.on?"":"off"}"><button type="button" class="lvr-star ${on?"on":""}" data-lead="${esc(rid)}" data-uh="${esc(p.uh)}" aria-pressed="${on}" title="${on?"قائد الغرفة: وحده يمرّر الشاشة":"تعيينه قائدًا للغرفة"}">${on?"⭐":"☆"}</button>${esc(p.n)}<select data-mv="${esc(p.uh)}" title="نقل إلى غرفة أخرى">${rl.map(r=>`<option value="${esc(r)}" ${r===rid?"selected":""}>${esc(roomName(r))}</option>`).join("")}</select></span>`;
+}
+
+/* ---------- التناوب الإجباري داخل الغرفة ----------
+   الدور يتقدم بحدث «next» ضمن أحداث الغرفة نفسها، فيصل للجميع بالترتيب ويُستعاد بعد إعادة التحميل. */
+function examModel(){ return Object.assign({}, ST.model, { testMode:true, testDuration:0, scheduledAt:0 }); }
+function examView(){ return !!(ST.rmOn && (!ST.teacher || ST.viewRoom)); }
+function qList(view){ return qa(".qitem", view).filter(b=>{ const q = ST.model.data[Number(b.dataset.qidx)]; return q && q.type!=="reading"; }); }
+function turnsOn(){ return !!(ST.rmOn && ST.turn && qList(ST.viewEl).length); }
+function turnsDone(){ return turnsOn() && ST.turn.i >= qList(ST.viewEl).length; }
+function holderOf(rid, t){
+  const mem = membersOf(rid), saved = Object.values((ST.rm && ST.rm.order && ST.rm.order[rid]) || {});
+  const ids = saved.filter(u=>mem.some(p=>p.uh===u)).concat(mem.map(p=>p.uh).filter(u=>saved.indexOf(u)<0).sort());
+  const start = t.by ? ids.indexOf(t.by)+1 : 0;
+  for(let n=0;n<ids.length;n++){ const u = ids[(start+n)%ids.length]; if(mem.some(p=>p.uh===u && p.on)) return u; }
+  return null;
+}
+function amHolder(){ return !!(ST && !ST.teacher && ST.myRoom && ST.uh && turnsOn() && !turnsDone() && !ST.turn.sub && holderOf(ST.myRoom, ST.turn)===ST.uh); }
+function driverUh(){ if(turnsOn() && !turnsDone()) return holderOf(ST.myRoom, ST.turn); const l = leadOf(ST.myRoom); return l && l.uh; }
+function canDrive(){ return !!(ST && !ST.teacher && ST.rmOn && ST.myRoom && ST.uh && driverUh()===ST.uh); }
+function turnEvent(t, a){
+  if(a.t==="next" && a.i===t.i){ t.i++; t.by = a.by; return true; }
+  if(a.t==="sub"){ t.sub = true; return true; }
+  return false;
+}
+function sendNext(){
+  if(!amHolder()) return;
+  const box = qList(ST.viewEl)[ST.turn.i];
+  if(!box || !ST.viewEl.__lvAnswered(box)){ toast("أكمل الإجابة عن سؤالك أولًا"); return; }
+  const a = { t:"next", i:ST.turn.i, by:ST.uh };
+  emit(a); turnEvent(ST.turn, a); refreshMode();
+}
+async function submitRoom(){
+  if(!turnsDone() || ST.turn.sub || ST.submitting) return;
+  const view = ST.viewEl; ST.submitting = true;
+  try{
+    await view.__lvSubmit();
+    ST.ref.child("ev/"+ST.epoch).push().set({ k:ST.key, n:ST.name, a:{ t:"sub" }, ts:TS(), rm:ST.myRoom, q:roomSeq() });
+    reloadRoomView();   // يعيد عرض إجابات الغرفة بعد شاشة الإرسال
+  }catch(e){ console.error(e); toast("تعذّر التسليم، حاول مرة أخرى"); }
+  if(ST) ST.submitting = false;
+}
+function paintTurn(){
+  if(!ST || ST.teacher) return;
+  let bar = q("#lvTurn", ST.ov);
+  const on = turnsOn() && !!ST.myRoom;
+  ST.viewEl.classList.toggle("lv-turn", on && amHolder());
+  if(!on){ if(bar) bar.remove(); return; }
+  if(!bar){ bar = document.createElement("div"); bar.id = "lvTurn"; bar.setAttribute("role","status"); ST.ov.appendChild(bar); }
+  const list = qList(ST.viewEl), t = ST.turn, box = list[t.i], mine = amHolder();
+  list.forEach((b,i)=>b.classList.toggle("lv-cur", i===t.i));
+  const who = membersOf(ST.myRoom).find(p=>p.uh===holderOf(ST.myRoom, t));
+  const type = box && ST.model.data[Number(box.dataset.qidx)].type;
+  const html = t.sub ? "✅ تم تسليم حل الغرفة"
+    : !box ? '<span>انتهت الأسئلة</span><button type="button" class="chip-btn accent" data-sub="1">📤 تسليم</button>'
+    : mine ? `<span>✋ دورك: السؤال ${t.i+1} من ${list.length}</span>` + (type==="mcq"||type==="tf" ? "" : '<button type="button" class="chip-btn accent" data-next="1">✔ أنهيت سؤالي</button>')
+    : `<span>دور ${esc(who ? who.n : "…")}: السؤال ${t.i+1} من ${list.length}</span>`;
+  if(bar.__h !== html){
+    bar.__h = html; bar.innerHTML = html;
+    const n = q("[data-next]", bar), sb = q("[data-sub]", bar);
+    if(n) n.addEventListener("click", sendNext);
+    if(sb) sb.addEventListener("click", submitRoom);
+  }
+  if(mine && ST.shownTurn !== t.i){
+    ST.shownTurn = t.i;
+    setTimeout(()=>{ if(ST && box.isConnected) ST.stageEl.scrollTop += box.getBoundingClientRect().top - ST.stageEl.getBoundingClientRect().top - 12; }, 350);
+  }
+}
+/* الاختيار من متعدد والصواب والخطأ: ينتقل الدور فور الإجابة */
+function autoNext(e){
+  if(!ST || !e.isTrusted || !amHolder()) return;
+  const i = ST.turn.i, box = qList(ST.viewEl)[i]; if(!box || !box.contains(e.target)) return;
+  const type = ST.model.data[Number(box.dataset.qidx)].type;
+  if(type!=="mcq" && type!=="tf") return;
+  setTimeout(()=>{ if(ST && ST.turn && ST.turn.i===i && box.isConnected && ST.viewEl.__lvAnswered(box)) sendNext(); }, 700);
+}
+
+/* ---------- المعاينة الحية: نسخة من النموذج لكل غرفة في شاشة المعلم ---------- */
+function htmlOnly(){ const d = ST.model.data; return Array.isArray(d) && d.some(x=>x && x.type==="htmlapp"); }
+function dropMirrors(){
+  if(!ST) return;
+  if(ST.mirRef){ try{ ST.mirRef.off("child_added", ST.mirCb); }catch(e){} }
+  ST.mirRef = null; ST.mir = {}; ST.mirKey = null;
+}
+function buildMirror(rid){
+  const el = document.createElement("div"); el.className = "view lv-mirror";
+  document.body.prepend(el);                       // أولًا في الصفحة كي تلتقط معرّفات العارض هذه النسخة
+  const orig = Math.random; Math.random = mulberry32((ST.seed + ST.epoch*7919)>>>0);
+  try{ renderSolveView(el, examModel(), true); }catch(e){ console.error(e); }
+  finally{ Math.random = orig; }
+  qa("[id]", el).forEach(x=>x.removeAttribute("id"));
+  qa("input[name]", el).forEach(x=>{ x.name += "_"+rid; });   // حتى لا تتداخل اختيارات الغرف
+  el.remove();
+  return { el, turn:{ i:0, by:null } };
+}
+function paintMirror(rid){
+  const m = ST.mir && ST.mir[rid]; if(!m) return;
+  const list = qList(m.el), t = m.turn;
+  list.forEach((b,i)=>b.classList.toggle("lv-cur", i===t.i));
+  const lab = q('[data-turn="'+rid+'"]'); if(!lab) return;
+  const who = membersOf(rid).find(p=>p.uh===holderOf(rid, t));
+  lab.textContent = t.sub ? "✅ تم التسليم" : !list.length ? "" : t.i>=list.length ? "انتهت الأسئلة، بانتظار التسليم" : `✋ ${who ? who.n : "لا أحد متصل"}: السؤال ${t.i+1} من ${list.length}`;
+  if(m.shown !== t.i && list[t.i]){
+    const slot = m.el.parentNode;
+    if(slot){ m.shown = t.i; slot.scrollTop += list[t.i].getBoundingClientRect().top - slot.getBoundingClientRect().top - 6; }
+  }
+}
+function mirrorEvent(v){
+  if(!v || !v.a || Number(v.q||0)!==roomSeq()) return;
+  const rid = v.rm, m = ST.mir[rid]; if(!m || v.a.t==="hx") return;
+  if(!turnEvent(m.turn, v.a)){
+    const keep = ST.viewEl; ST.viewEl = m.el;
+    try{ applyAction(v.a, true); } finally{ ST.viewEl = keep; }
+  }
+  paintMirror(rid);
+}
+function mountMirrors(pan){
+  const slots = qa("[data-live]", pan);
+  if(!slots.length || htmlOnly()){ dropMirrors(); return; }
+  const key = ST.epoch+"@"+roomSeq()+"@"+roomList().length;
+  if(ST.mirKey !== key) dropMirrors();
+  const fresh = !ST.mirKey; ST.mirKey = key;
+  slots.forEach(slot=>{
+    const rid = slot.dataset.live, m = ST.mir[rid] || (ST.mir[rid] = buildMirror(rid));
+    slot.appendChild(m.el);
+    m.el.style.zoom = Math.min(1, Math.max(.3, (slot.clientWidth || 380)/760));
+    if(fresh) m.shown = -1;
+  });
+  if(fresh){
+    ST.mirRef = ST.ref.child("ev/"+ST.epoch);
+    ST.mirCb = snap=>{ if(ST) mirrorEvent(snap.val()); };
+    ST.mirRef.on("child_added", ST.mirCb);
+  }
+  slots.forEach(slot=>paintMirror(slot.dataset.live));
 }
 
 function roomsInit(){
@@ -18643,8 +18800,8 @@ function roomsClose(){
   try{ auCloseAll(); }catch(e){}
   Object.keys(RMS.chatRefs).forEach(r=>{ try{ RMS.chatRefs[r].off(); }catch(e){} }); RMS.chatRefs = {}; RMS.chat = {};
   Object.keys(RMS.resRefs).forEach(r=>{ try{ RMS.resRefs[r].off(); }catch(e){} }); RMS.resRefs = {}; RMS.res = {};
-  RMS.listen.clear(); RMS.talk.clear(); RMS.msg.clear(); RMS.bcast = false; RMS.mem = false;
-  ["lvRoomsPanel","lvChatPanel","lvChatBtn","lvStuBar","lvChartOv","lvDictStu","lvRoomBtns"].forEach(id=>{ const el = document.getElementById(id); if(el) el.remove(); });
+  RMS.listen.clear(); RMS.talk.clear(); RMS.msg.clear(); RMS.lists.clear(); dropMirrors(); RMS.bcast = false; RMS.mem = false;
+  ["lvTurn","lvRoomsPanel","lvChatPanel","lvChatBtn","lvStuBar","lvChartOv","lvDictStu","lvRoomBtns"].forEach(id=>{ const el = document.getElementById(id); if(el) el.remove(); });
   const sab = document.getElementById("saBoardOverlay"); if(sab && sab.__lvDict){ try{ sab.__sabClose ? sab.__sabClose() : sab.remove(); }catch(e){} }
   window.__lvGroupScore = null; RMS.open = false; RMS.stuPanel = null; RMS.panel = null;
 }
@@ -18970,7 +19127,7 @@ function teacherRoomsRedraw(soft){
   /* فتح غرفة = عرض النموذج بحلّ تلك الغرفة ومؤشرات أعضائها؛ وفي «كل الغرف» أو الإغلاق نعود لعرض المعلم */
   setViewRoom((ST.rmOn && RMS.open && RMS.view!=="grid") ? RMS.view : null);
   let pan = document.getElementById("lvRoomsPanel");
-  if(!RMS.open){ if(pan) pan.remove(); return; }
+  if(!RMS.open){ dropMirrors(); if(pan) pan.remove(); return; }
   const keep = {}; if(pan){ qa("[data-chat]", pan).forEach(c=>{ keep[c.dataset.chat] = c.scrollTop; }); qa("input[data-draft]", pan).forEach(i=>{ RMS.draft[i.dataset.draft] = i.value; }); }
   if(soft && pan && pan.contains(document.activeElement) && document.activeElement.tagName === "INPUT") { qa("[data-chat]", pan).forEach(c=>chatPaint(c.dataset.chat)); return; }
   if(!pan){ pan = document.createElement("div"); pan.id = "lvRoomsPanel"; pan.className = "lvr-panel"; ST.ov.appendChild(pan); }
@@ -18985,8 +19142,11 @@ function teacherRoomsRedraw(soft){
         ${ic("", 'data-listen="'+esc(rid)+'"', "🎧", RMS.listen.has(rid) ? "السماعة تعمل على هذه الغرفة فقط — اضغط للإيقاف" : "السماع لهذه الغرفة وحدها", RMS.listen.has(rid))}
         ${ic("", 'data-talk="'+esc(rid)+'"', "🎤", RMS.talk.has(rid) ? "تتحدث الآن مع هذه الغرفة فقط — اضغط للإيقاف" : "التحدث مع هذه الغرفة وحدها", RMS.talk.has(rid))}
         ${ic("", 'data-msg="'+esc(rid)+'"', "💬", "مراسلة هذه الغرفة وحدها", RMS.msg.has(rid))}
+        ${ic("", 'data-list="'+esc(rid)+'"', "☰", "قائمة طلاب الغرفة", RMS.lists.has(rid))}
         ${ic("", 'data-full="'+esc(rid)+'"', "⛶", "فتح الغرفة: عرض النموذج وحلّ أعضائها ومؤشراتهم", false)}</div>
-      <div class="lvr-members">${mem.length ? mem.map(p=>memHTML(rid,p,rl)).join("") : '<span class="lvr-empty">لا طلاب</span>'}</div>
+      <div class="lvr-turn" data-turn="${esc(rid)}"></div>
+      ${htmlOnly() ? '<div class="lvr-empty">لا تتوفر معاينة مصغرة للشروح التفاعلية. افتح الغرفة لمتابعتها.</div>' : `<div class="lvr-live" data-live="${esc(rid)}"></div>`}
+      ${RMS.lists.has(rid) ? `<div class="lvr-members">${mem.length ? mem.map(p=>memHTML(rid,p,rl)).join("") : '<span class="lvr-empty">لا طلاب</span>'}</div>` : ""}
       ${RMS.msg.has(rid) ? chatBlock(rid) : ""}
       ${res ? `<div class="lvr-res">✔ درجة المجموعة: <b>${esc(res.s)}</b> / ${esc(res.t)}</div>` : ""}
     </div>`;
@@ -19001,7 +19161,7 @@ function teacherRoomsRedraw(soft){
         ${ic("", 'data-listen="'+esc(rid)+'"', "🎧", RMS.listen.has(rid) ? "السماعة تعمل — اضغط للإيقاف" : "السماع لهذه الغرفة وحدها", RMS.listen.has(rid))}
         ${ic("", 'data-talk="'+esc(rid)+'"', "🎤", RMS.talk.has(rid) ? "تتحدث الآن — اضغط للإيقاف" : "التحدث مع هذه الغرفة وحدها", RMS.talk.has(rid))}
         ${ic("", 'data-msg="'+esc(rid)+'"', "💬", "مراسلة هذه الغرفة وحدها", RMS.msg.has(rid))}
-        ${ic("", 'data-memtog="1"', "👥", "أعضاء الغرفة ونقلهم", RMS.mem)}
+        ${ic("", 'data-memtog="1"', "☰", "قائمة طلاب الغرفة", RMS.mem)}
         ${ic("", 'data-full="'+esc(rid)+'"', "▦", "عرض كل الغرف", false)}
         ${ic("danger", 'id="lvrClose"', "✕", "إغلاق", false)}
         ${res ? `<span class="lvr-res">✔ ${esc(res.s)} / ${esc(res.t)}</span>` : ""}
@@ -19043,6 +19203,8 @@ function teacherRoomsRedraw(soft){
   qa("[data-msg]", pan).forEach(b=>b.addEventListener("click", ()=>{ const r = b.dataset.msg; if(RMS.msg.has(r)) RMS.msg.delete(r); else RMS.msg.add(r); teacherRoomsRedraw(); setTimeout(()=>{ const i = q('input[data-draft="'+r+'"]', pan); if(i) i.focus(); }, 50); }));
   qa("[data-memtog]", pan).forEach(b=>b.addEventListener("click", ()=>{ RMS.mem = !RMS.mem; teacherRoomsRedraw(); }));
   qa("[data-full]", pan).forEach(b=>b.addEventListener("click", ()=>{ RMS.view = RMS.view==="grid" ? b.dataset.full : "grid"; teacherRoomsRedraw(); }));
+  qa("[data-list]", pan).forEach(b=>b.addEventListener("click", ()=>{ const r = b.dataset.list; if(RMS.lists.has(r)) RMS.lists.delete(r); else RMS.lists.add(r); teacherRoomsRedraw(); }));
+  mountMirrors(pan);
   qa("[data-lead]", pan).forEach(b=>b.addEventListener("click", ()=>setLeader(b.dataset.lead, b.dataset.uh)));
   qa("[data-mv]", pan).forEach(s=>s.addEventListener("change", ()=>moveStudent(s.dataset.mv, s.value)));
   qa("[data-send]", pan).forEach(b=>b.addEventListener("click", ()=>{ const i = q('input[data-draft="'+b.dataset.send+'"]', pan); chatSend(b.dataset.send, i.value, true); i.value = ""; RMS.draft[b.dataset.send] = ""; }));
