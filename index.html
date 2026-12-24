@@ -17804,6 +17804,14 @@ function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t
 const PALETTE = ["#d32f2f","#1976d2","#388e3c","#f57c00","#7b1fa2","#00838f","#c2185b","#5d4037","#455a64","#afb42b"];
 function colorOf(k){ let h=0; for(const c of String(k)) h=(h*31+c.charCodeAt(0))>>>0; return PALETTE[h%PALETTE.length]; }
 function me(){ return (session && session.user && session.user.username) || "مستخدم"; }
+function authUid(){ try{ const u = firebase && firebase.auth && firebase.auth().currentUser; return u && !u.isAnonymous ? u.uid : ""; }catch(e){ return ""; } }
+function canManageAllSessions(){ return !!(session && (session.role==="orgadmin" || session.role==="coordinator")); }
+// المعلم يدير حصص UID الخاص به فقط؛ الحصص القديمة بلا UID تبقى للمنسق ومدير المؤسسة.
+function canManageSessionRecord(rec){
+  if(canManageAllSessions()) return true;
+  const uid = authUid(), ownKey = Sec.userHashSync(me());
+  return !!(rec && ((uid && rec.ownerUid && rec.ownerUid===uid) || (ownKey && rec.ownerKey && rec.ownerKey===ownKey)));
+}
 function isTeacherRole(){ return session && session.role && session.role!=="student"; }
 
 /* ---------- الجمهور ---------- */
@@ -17813,23 +17821,14 @@ function nameKey(x){
   try{ v = v.normalize("NFKC"); }catch(e){}
   return v.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF\u0640\u064B-\u0652]/g,"").replace(/\s+/g," ").trim().toLowerCase();
 }
-function targetMatches(t, u){
-  if(!t || !u) return false;
-  const g = String(u.grade||"").trim(), c = String(u.cls==null?"":u.cls).trim();
-  if(t.mode==="grade") return g===String(t.grade).trim();
-  if(t.mode==="class") return g===String(t.grade).trim() && (t.classes||[]).map(x=>String(x).trim()).includes(c);
-  if(t.mode==="students"){
-    const me0 = nameKey(u.username); if(!me0) return false;
-    if(!(t.students||[]).some(x=>nameKey(x)===me0)) return false;
-    /* المعلم سجّل صف وفصل كل مستهدف؛ فمن وافق اسمه اسمًا مستهدفًا من فصل آخر لا تصله الدعوة */
-    const sk = Array.isArray(t.sk) ? t.sk : null;
-    if(sk){ const mine = sk.filter(z=>String(z).split("§")[0]===me0); if(mine.length) return mine.some(z=>String(z).split("§")[1]===g+"|"+c); }
-    return true;
-  }
-  return false;
+function targetMatches(activeRec, u){
+  if(!activeRec || !u) return false;
+  const uh = Sec.userHashSync(me());
+  return !!(uh && activeRec.participants && activeRec.participants[uh] === true);
 }
 function targetText(t){
   if(!t) return "";
+  if(typeof t === "string") return t;
   if(t.desc) return t.desc;
   if(t.mode==="grade") return "الصف: "+t.grade+" (جميع الفصول)";
   if(t.mode==="class") return "الصف: "+t.grade+" — الفصول: "+(t.classes||[]).join("، ");
@@ -17890,6 +17889,11 @@ async function openStage0(sid, asTeacher, pre){
     else { const [ms, cs] = await Promise.all([ref.child("meta").get(), ref.child("ctl").get()]); meta = ms.val(); ctl = cs.val(); }
   }catch(e){ if(asTeacher) alert("تعذّر الدخول إلى الحصة المباشرة (تحقق من قواعد Firebase للمسار live)."); else toast("تعذّر الاتصال بالحصة… تُعاد المحاولة تلقائيًا"); return; }
   if(!meta || !ctl || ctl.status==="ended"){ toast("انتهت هذه الحصة المباشرة."); resumeClear(); return; }
+  // وضع المعلم لا يُفتح بمجرد وجود sid في التخزين المحلي؛ يجب أن تطابق الملكية UID الحالي،
+  // أو يكون المستخدم منسقًا/مدير المؤسسة. الحصص القديمة بلا ownerUid للمديرين فقط.
+  if(asTeacher && !canManageSessionRecord(meta)){
+    resumeClear(); toast("لا تملك صلاحية إدارة هذه الحصة المباشرة."); return;
+  }
   if(ctl.cid) meta = Object.assign({}, meta, { kind:ctl.kind||meta.kind, contentId:ctl.cid });
   const model = findContent(meta);
   if(!model){ if(++OPEN_FAIL > 8){ resumeClear(); toast("تعذّر العثور على محتوى الحصة في بياناتك."); } return; }   // بيانات الطالب قد لم تكتمل بعد التحديث؛ يُعاد المحاولة تلقائيًا
@@ -18009,8 +18013,12 @@ const BEAT = { t:null, sids:new Set() };
 function beatOnce(){
   const R = root(); if(!R || !BEAT.sids.size) return;
   BEAT.sids.forEach(sid=>{
-    R.child("s/"+sid+"/ctl/status").get().then(st=>{
-      if(st.val()!=="open"){ BEAT.sids.delete(sid); if(!BEAT.sids.size){ clearInterval(BEAT.t); BEAT.t = null; } return; }
+    Promise.all([R.child("active/"+sid).get(), R.child("s/"+sid+"/ctl/status").get()]).then(([ar, st])=>{
+      const rec = ar.val();
+      if(!rec || !canManageSessionRecord(rec) || st.val()!=="open"){
+        BEAT.sids.delete(sid); if(!BEAT.sids.size){ clearInterval(BEAT.t); BEAT.t = null; }
+        return;
+      }
       return R.update({ ["active/"+sid+"/ts"]:TS(), ["active/"+sid+"/hb"]:TS(), ["active/"+sid+"/off"]:null, ["s/"+sid+"/ctl/off"]:null });
     }).catch(()=>{});
   });
@@ -18632,12 +18640,24 @@ function bindTeacherUi(){
 }
 
 async function endSession(sid, wait){
-  const R = root(); if(!R) return;
+  const R = root(); if(!R || !sid) return false;
+  // لا نعتمد على إخفاء زر الإنهاء وحده؛ نتحقق من سجل الحصة قبل أي كتابة أو حذف.
+  let rec;
+  try{ const snap = await R.child("active/"+sid).get(); rec = snap.val(); }
+  catch(e){ console.warn("live end permission check", e); return false; }
+  if(!rec || !canManageSessionRecord(rec)){
+    if(ST && ST.sid===sid) toast("لا تملك صلاحية إنهاء هذه الحصة.");
+    return false;
+  }
   stopBeat(sid);
-  try{ await R.child("s/"+sid+"/ctl/status").set("ended"); await R.child("active/"+sid).remove(); }catch(e){}
+  try{
+    await R.child("s/"+sid+"/ctl/status").set("ended");
+    await R.child("active/"+sid).remove();
+  }catch(e){ console.warn("live end", e); return false; }
   if(ST && ST.sid===sid) closeStage(true);
   const rm = ()=>{ try{ return R.child("s/"+sid).remove(); }catch(e){} };
   if(wait){ await new Promise(r=>setTimeout(r, 1200)); await rm(); } else setTimeout(rm, 2500);
+  return true;
 }
 /* عند تسجيل الخروج: المعلم تنتهي جميع حصصه المباشرة، والطالب يغادر الحصة فقط */
 /* =====================================================================================================
@@ -19718,9 +19738,11 @@ LV.onLogout = async function(){
     resumeClear();
     if(!session || !db()) return;
     if(session.role==="student"){ if(ST) closeStage(true); return; }
-    const R = root(), ids = new Set();
-    if(ST && ST.teacher) ids.add(ST.sid);
-    try{ const s = await R.child("active").get(); const all = s.val()||{}; Object.keys(all).forEach(k=>{ if(all[k].teacher===me()) ids.add(k); }); }catch(e){}
+    const R = root(), ids = new Set(), uid = authUid();
+    // إنهاء حصص صاحب الحساب الحالي فقط؛ لا نستخدم اسم المستخدم ولا نكشف Firebase UID في فهرس الحصص.
+    if(!uid) return;
+    if(ST && ST.teacher && ST.meta && ST.meta.ownerUid===uid) ids.add(ST.sid);
+    try{ const ownKey = await Sec.userHash(me()); const s = await R.child("active").get(); const all = s.val()||{}; Object.keys(all).forEach(k=>{ if(ownKey && all[k] && all[k].ownerKey===ownKey) ids.add(k); }); }catch(e){}
     await Promise.all(Array.from(ids).map(id=>endSession(id, true)));
   }catch(e){ console.warn("live logout", e); }
 };
@@ -19773,8 +19795,10 @@ LV.boot = async function(role){
       const rs = resumeGet();
       if(rs && !ST) setTimeout(()=>openStage(rs.sid, !!rs.teacher && role!=="student"), 300);
     }catch(e){}
+    let ownKey = null;
+    try{ ownKey = await Sec.userHash(me()); }catch(e){}
     if(role!=="student"){
-      root().child("active").get().then(s=>{ const a = s.val()||{}; Object.keys(a).forEach(k=>{ if(a[k] && a[k].teacher===me() && !(offLoaded && sessAge(a[k]) > AUTO_END_MS)) startBeat(k); }); }).catch(()=>{});
+      root().child("active").get().then(s=>{ const a = s.val()||{}; Object.keys(a).forEach(k=>{ if(ownKey && a[k] && a[k].ownerKey===ownKey && !(offLoaded && sessAge(a[k]) > AUTO_END_MS)) startBeat(k); }); }).catch(()=>{});
       return;
     }
     if(LV.__booted) return; LV.__booted = true;
@@ -19798,7 +19822,7 @@ function myLiveSessions(forWindow){
   return Object.keys(ACTIVE).map(k=>Object.assign({ id:k }, ACTIVE[k])).filter(s=>{
     // قبل معرفة فرق ساعة الخادم لا نحكم على «القِدم» حتى لا نُخفي حصة حديثة بسبب ساعة الجهاز
     const fresh = !offLoaded || sessAge(s) < (forWindow ? WIN_STALE_MS : PILL_STALE_MS);
-    return fresh && (forWindow || !LEFT.has(s.id)) && targetMatches(s.target, u);
+    return fresh && (forWindow || !LEFT.has(s.id)) && targetMatches(s, u);
   });
 }
 function notifyNew(){
@@ -20008,13 +20032,22 @@ LV.renderTeacher = async function(view, role){
     const t = { mode:"students", students, desc:"الصفوف: "+Array.from(S.gSel).join("، ")+" — الفصول: "+Array.from(S.cSel).join("، ")+" — "+students.length+" طالب" };
     t.sk = scoped().filter(x=>students.includes(x.username)).map(x=>nameKey(x.username)+"§"+String(x.grade||"").trim()+"|"+cl(x).trim()).slice(0,400);
     const roster = scoped().filter(x=>students.includes(x.username)).map(x=>({ n:String(x.username), g:String(x.grade||""), c:cl(x) })).slice(0, 400);
+    const ownerUid = authUid();
+    if(!ownerUid){ msg.textContent = "تعذّر التحقق من هوية Firebase الموثوقة. سجّل الدخول مجددًا ثم حاول بدء الحصة."; return; }
+    let ownerKey;
+    const participants = {};
+    try{
+      ownerKey = await Sec.userHash(me());
+      await Promise.all(roster.map(async r=>{ const uh = await Sec.userHash(r.n); if(uh) participants[uh] = true; }));
+    }catch(e){ msg.textContent = "تعذّر تجهيز صلاحيات المشاركين. حاول مرة أخرى."; return; }
+    if(!ownerKey || !Object.keys(participants).length){ msg.textContent = "تعذّر التحقق من هوية المعلم أو الطلاب المستهدفين."; return; }
     const sid = "L" + Date.now().toString(36);
     const title = (m.title||"") + " — " + (m.grade||"") + (m.subject?" — "+m.subject:"");
     const R = root();
-    const meta = { kind:S.kind, contentId:m.id, title, grade:m.grade||"", subject:m.subject||"", teacher:me(), tname:me(), target:t, roster, seed:Math.floor(Math.random()*2e9)+1, rooms:S.rooms||0, ts:Date.now() };
+    const meta = { ownerUid, kind:S.kind, contentId:m.id, title, grade:m.grade||"", subject:m.subject||"", teacher:me(), tname:me(), target:t, roster, seed:Math.floor(Math.random()*2e9)+1, rooms:S.rooms||0, ts:Date.now() };
     const ctl = { all:false, epoch:0, status:"open", noScroll:true };
-    // كتابة واحدة (إشعار الطلاب أولًا) وفتح الحصة عند المعلم فورًا دون انتظار الخادم
-    const wr = R.update({ ["active/"+sid]: { title, kind:S.kind, teacher:me(), tname:me(), target:t, ts:TS(), hb:TS() }, ["s/"+sid]: { meta:Object.assign({}, meta, { ts:TS() }), ctl } });
+    // تُحفظ هوية Firebase UID في بيانات الحصة الخاصة، ويُستخدم userHash في فهرس الحصص الآمن.
+    const wr = R.update({ ["active/"+sid]: { ownerKey, participants, title, kind:S.kind, teacher:me(), tname:me(), targetDesc:t.desc||targetText(t), ts:TS(), hb:TS() }, ["s/"+sid]: { meta:Object.assign({}, meta, { ts:TS() }), ctl } });
     msg.className = "msg"; openStage(sid, true, { meta, ctl });
     try{ await wr; }catch(e){ if(ST) closeStage(true); msg.className = "msg show err"; msg.textContent = "تعذّر بدء الحصة: تحقق من قواعد Firebase للمسار live/"+orgId(); }
   });
@@ -20023,12 +20056,13 @@ LV.renderTeacher = async function(view, role){
   const act = $("lvsActive");
   const drawActive = (all)=>{
     if(!view.isConnected) return;
-    const mine = Object.keys(all||{}).map(k=>Object.assign({id:k}, all[k])).filter(s=>s.teacher===me());
+    const uid = authUid();
+    const mine = Object.keys(all||{}).map(k=>Object.assign({id:k}, all[k])).filter(s=>canManageSessionRecord(s));
     // حصص انقطع معلمها (أُغلق المتصفح) تُنهى تلقائيًا
     mine.filter(s=>offLoaded && sessAge(s) > AUTO_END_MS && !(ST && ST.sid===s.id)).forEach(s=>endSession(s.id));
     const live = mine.filter(s=>!(offLoaded && sessAge(s) > AUTO_END_MS));
     live.forEach(s=>startBeat(s.id));          // حصة مفتوحة للمعلم (ولو مصغّرة): يستمر نبضها
-    act.innerHTML = '<h3>حصصي المباشرة الجارية</h3>' + (live.length ? live.map(s=>`<div class="lvs-sess"><b>🔴 ${esc(s.title||"")}</b><span>${esc(targetText(s.target))}</span>
+    act.innerHTML = '<h3>حصصي المباشرة الجارية</h3>' + (live.length ? live.map(s=>`<div class="lvs-sess"><b>🔴 ${esc(s.title||"")}</b><span>${esc(targetText(s.targetDesc))}</span>
       <button class="primary-btn" style="width:auto;padding:7px 16px;" data-r="${esc(s.id)}">استئناف</button><button class="chip-btn" style="color:#c62828;" data-e="${esc(s.id)}">إنهاء</button></div>`).join("") : '<div class="empty-note">لا توجد حصة جارية.</div>');
     qa("[data-r]", act).forEach(b=>b.addEventListener("click", ()=>openStage(b.dataset.r, true)));
     qa("[data-e]", act).forEach(b=>b.addEventListener("click", ()=>{ if(confirm("إنهاء هذه الحصة؟")) endSession(b.dataset.e); }));
