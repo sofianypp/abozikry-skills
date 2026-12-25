@@ -3091,29 +3091,15 @@ const RealAuth = (function(){
         }catch(e2){ await signOut(); return { ok:false, code:"taken" }; }
       } else { await signOut(); return { ok:false, code:(e && e.code) || "error" }; }
     }
-    // تفعيل فوري: إن كان التفعيل التلقائي للطلاب مشغّلًا تسمح القواعد للطالب بإنشاء صلاحيته وسجله بنفسه دون انتظار دخول أي مشرف.
-    // وإن رفضت القواعد (مغلق التفعيل التلقائي أو لم تُنشر القواعد الجديدة) نرجع تلقائيًا إلى طلب الاعتماد المعتاد.
-    if(role==="student" && orgId && jc){
-      let roleOk = false;
-      try{
-        await firebaseDB.ref("roles/"+user.uid).set({ role:"student", orgId, u:uh, at:TS(), jc }); roleOk = true;
-        const rec2 = Object.assign(JSON.parse(JSON.stringify(rec)), { active:true, orgId });
-        await firebaseDB.ref("userData/"+orgId+"/"+uh+"/students").set([rec2]);
-        await signOut();
-        return { ok:true, uid:user.uid, instant:true };
-      }catch(e){
-        if(roleOk){ try{ await firebaseDB.ref("roles/"+user.uid).remove(); }catch(_){} }   // لا نترك صلاحية بلا سجل
-      }
-    }
     try{
       try{ if(user.updateProfile) await user.updateProfile({ displayName:(orgId||"")+"|"+role }); }catch(e){}
     await firebaseDB.ref("registrations/"+user.uid).set({ u:uh, role, orgId:orgId||"", rec:JSON.parse(JSON.stringify(rec)), at:TS() });
     }catch(e){ await signOut(); return { ok:false, code:(e && e.code) || "write-failed" }; }
-    /* فشل التفعيل الفوري: نطلب من الخادم تفعيل الطالب الآن (يتحقق بنفسه من الشروط) بدل انتظار دخول مدير المؤسسة */
-    if(false /* الخادم كان يفعّل دون رمز */ && typeof Backend!=="undefined" && Backend.on()){
+    /* التفعيل الفوري عبر الخادم وحده: يتحقق من رمز الانضمام ومن أن السجل يطابق اسم صاحبه. أي فشل يُبقي الطلب للاعتماد اليدوي */
+    if(role==="student" && orgId && jc && typeof Backend!=="undefined" && Backend.on()){
       try{
         await Promise.race([Backend.warm(60000), new Promise(r=>setTimeout(r, 60000))]);
-        const j = await Promise.race([Backend.call("POST", "/api/register/finalize"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("timeout")), 30000))]);
+        const j = await Promise.race([Backend.call("POST", "/api/register/finalize", { jc }), new Promise((_,rj)=>setTimeout(()=>rj(new Error("timeout")), 30000))]);
         if(j && j.ok){ await signOut(); return { ok:true, uid:user.uid, instant:true }; }
         console.info("[تسجيل] بقي الطلب للاعتماد:", j && j.why);
       }catch(e){ console.warn("[تسجيل] تعذّر التفعيل عبر الخادم:", e && e.message); }
