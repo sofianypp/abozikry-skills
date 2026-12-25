@@ -18175,10 +18175,29 @@ function watchMics(){
     ST.mos.push(mo);
   });
 }
+/* محتوى حالة القراءة يصل من مشارك آخر: يُعاد بناؤه من وسوم وخصائص مسموحة فقط (منع XSS) */
+function safeMicContent(html){
+  const src = new DOMParser().parseFromString(String(html||""), "text/html").body;
+  const copy = (from, to)=>{
+    from.childNodes.forEach(n=>{
+      if(n.nodeType === 3){ to.appendChild(document.createTextNode(n.nodeValue)); return; }
+      if(n.nodeType !== 1 || !/^(DIV|SPAN|BUTTON)$/.test(n.tagName)) return;
+      const el = document.createElement(n.tagName.toLowerCase());
+      const cls = n.getAttribute("class"), style = n.getAttribute("style"), title = n.getAttribute("title");
+      if(cls === "mic-word" || cls === "mic-words") el.className = cls;
+      if(style && /^\s*((font-weight|color|margin-top)\s*:\s*[#\w.]+\s*;?\s*)+$/.test(style)) el.setAttribute("style", style);
+      if(title) el.title = title.slice(0, 100);
+      if(n.tagName === "BUTTON") el.type = "button";
+      copy(n, el); to.appendChild(el);
+    });
+  };
+  const out = document.createDocumentFragment(); copy(src, out); return out;
+}
 function applyMicState(st, a){
+  if(!st.classList.contains("mic-status")) return;
   const box = st.closest(".qitem"); if(!box) return;
   const btn = box.querySelector(".micbtn.student"), tg = box.querySelector(".options-grid, .tf-choice");
-  st.className = a.cls || "mic-status"; st.innerHTML = a.html || "";
+  st.className = /^mic-status( (ok|err))?$/.test(a.cls) ? a.cls : "mic-status"; st.textContent = ""; st.appendChild(safeMicContent(a.html));
   qa(".mic-word", st).forEach(c=>{ const w = c.firstChild && c.firstChild.textContent, b = c.querySelector("button"); if(b && w) b.addEventListener("click", ()=>{ try{ micSpeak(w); }catch(e){} }); });
   if(btn){ btn.classList.toggle("rec", !!a.rec); btn.classList.toggle("done", !!a.done); }
   if(tg){ tg.classList.toggle("mic-locked", !!a.locked); try{ tg.inert = !!a.locked; }catch(e){} }
