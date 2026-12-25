@@ -1909,9 +1909,6 @@ const Guard = (function(){
    ===================================================================== */
 const SUPER_ADMIN = {
   username: "المشرف العام",
-  passSalt: "Q4+aeJt6gImk1n8vlLaUYQ==",
-  passHash: "g3tHuK+JX7v4kbO34droEFod15HqZkg4tcNRTO2aQnE=",
-  passIter: 310000,
   builtin: true
 };
 
@@ -4824,7 +4821,7 @@ function showLock(until){
 // يبحث عن الحساب في كل الصفات (مشرف/منسق/معلم/طالب/ولي أمر) ويتحقق من كلمة المرور؛
 // تُحدَّد الصفة تلقائيًا من الجدول الذي وُجد فيه المستخدم (لا يختارها المستخدم).
 async function authenticate(username, password){
-  if(STRICT) return await strictAuthenticate(username, password);
+  if(STRICT || Sec.norm(username)===Sec.norm(SUPER_ADMIN.username)) return await strictAuthenticate(username, password);   // المشرف العام: Firebase Auth وحده
   const key = Sec.norm(username);
   const cands = [];
   if(key === Sec.norm(SUPER_ADMIN.username)) cands.push({role:"admin", rec:SUPER_ADMIN});
@@ -5156,6 +5153,7 @@ async function submitRegistration(){
     if(regRole!=="parent" && !stage){ setRegMsg(regRole==="teacher" ? "من فضلك اختر مرحلة واحدة على الأقل." : "من فضلك اختر المرحلة."); return; }
     const parts = username.split(" ").filter(Boolean);
     if(!username){ setRegMsg("اكتب اسم المستخدم (أي نص أو رقم)."); return; }
+    if(/[<>"]/.test(username)){ setRegMsg("اسم المستخدم لا يقبل الرموز < > \""); return; }
     if(password.length<6){ setRegMsg("كلمة المرور يجب ألا تقل عن 6 أحرف."); return; }
     if(password!==password2){ setRegMsg("كلمتا المرور غير متطابقتين."); return; }
     const pwKey = Sec.norm(password);
@@ -5249,7 +5247,10 @@ const roleName = {admin:"المشرف العام", orgadmin:"مدير المؤس
 // التحقق من كلمة مرور المشرف العام الحالي (مقارنة بالتجزئة المشفّرة، لا بنص صريح)
 async function verifyCurrentAdminPassword(entered){
   if(!session || session.role!=="admin") return false;
-  const rec = session.user.builtin ? SUPER_ADMIN : session.user;
+  if(session.user.builtin){
+    try{ const u = firebase.auth().currentUser; await u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, String(entered) + "#".repeat(Math.max(0, 6-String(entered).length)))); return true; }catch(e){ return false; }
+  }
+  const rec = session.user;
   return Sec.verify(entered, rec);
 }
 
@@ -6555,7 +6556,7 @@ function renderRelationsLookup(){
   const wrap = document.getElementById("assignTableWrap");
   // بند 10: عرض أسماء المعلمين/المنسقين بشكل رأسي (قائمة) بدل سطر أفقي واحد مفصول بفواصل
   const namesListHtml = names => names.length
-    ? `<div style="display:flex; flex-direction:column; gap:2px; margin-top:2px;">${names.map(n=>`<div>${n}</div>`).join("")}</div>`
+    ? `<div style="display:flex; flex-direction:column; gap:2px; margin-top:2px;">${names.map(n=>`<div>${regEsc(n)}</div>`).join("")}</div>`
     : `<span class="sub">لا يوجد</span>`;
   // بند 9: قائمة الفصول المتاحة مأخوذة من عمود "الفصل" في جدول "بيانات الطلاب"
   const classOptions = [...new Set(DB.students.map(s=>s.cls).filter(Boolean))];
@@ -6892,7 +6893,7 @@ function drawAssignTable(key){
       const userSel = document.createElement("select"); userSel.style.width = "100%";
       let optsList = userOptions.slice();
       if(r.username && !optsList.includes(r.username)) optsList.unshift(r.username);
-      userSel.innerHTML = `<option value="">${(r.subjects&&r.subjects.length)? "اختر منسقًا":"اختر مادة واحدة على الأقل"}</option>` + optsList.map(u=>`<option value="${u}" ${r.username===u?"selected":""}>${u}</option>`).join("");
+      userSel.innerHTML = `<option value="">${(r.subjects&&r.subjects.length)? "اختر منسقًا":"اختر مادة واحدة على الأقل"}</option>` + optsList.map(u=>`<option value="${regEsc(u)}" ${r.username===u?"selected":""}>${regEsc(u)}</option>`).join("");
       userSel.addEventListener("change", ()=>{ r.username = userSel.value; saveDB(); drawAssignTable("coords"); });
       tr.querySelector(".c-user").appendChild(userSel);
       tr.querySelector(".c-pass").appendChild(passwordField(r.password||"", v=>r.password=v));
@@ -6936,7 +6937,7 @@ function drawAssignTable(key){
       const userSel = document.createElement("select"); userSel.style.width = "100%";
       let optsList = userOptions.slice();
       if(r.username && !optsList.includes(r.username)) optsList.unshift(r.username);
-      userSel.innerHTML = `<option value="">${(r.subjects&&r.subjects.length)? "اختر معلمًا":"اختر مادة واحدة على الأقل"}</option>` + optsList.map(u=>`<option value="${u}" ${r.username===u?"selected":""}>${u}</option>`).join("");
+      userSel.innerHTML = `<option value="">${(r.subjects&&r.subjects.length)? "اختر معلمًا":"اختر مادة واحدة على الأقل"}</option>` + optsList.map(u=>`<option value="${regEsc(u)}" ${r.username===u?"selected":""}>${regEsc(u)}</option>`).join("");
       userSel.addEventListener("change", ()=>{ r.username = userSel.value; saveDB(); drawAssignTable("teachers"); });
       tr.querySelector(".c-user").appendChild(userSel);
       tr.querySelector(".c-pass").appendChild(passwordField(r.password||"", v=>r.password=v));
@@ -14484,7 +14485,7 @@ function renderScopeSyncWindow(view, role){
 function renderAdminPasswordWindow(view, role){
   const ok = role === "admin" && session && session.user && session.user.builtin;
   view.innerHTML = `<h2>كلمة مرور المشرف العام 🔐</h2>
-  <p class="sub">يغيّر كلمة المرور في Firebase نفسه، ثم يولّد ثلاثة أسطر تضعها مكان القيم القديمة في <b>SUPER_ADMIN</b> داخل index.html (وإلا لن يعمل التحقق عند فتح الجداول المقفلة). ابدأ بكلمة جديدة من 14 حرفًا فأكثر.</p>
+  <p class="sub">يغيّر كلمة المرور في Firebase نفسه، ولا يلزم تعديل أي ملف بعده. ابدأ بكلمة جديدة من 14 حرفًا فأكثر.</p>
   ${ok ? "" : '<div class="msg show err">هذه النافذة للمشرف العام فقط.</div>'}
   <div style="max-width:480px;display:${ok ? "block" : "none"};">
     <label>كلمة المرور الحالية <input type="password" id="apOld" autocomplete="current-password" style="width:100%;"></label>
@@ -14492,7 +14493,7 @@ function renderAdminPasswordWindow(view, role){
     <label>أعد كتابة الجديدة <input type="password" id="apNew2" autocomplete="new-password" style="width:100%;"></label>
     <button class="primary-btn" id="apGo" style="width:auto;padding:10px 24px;margin-top:8px;">تغيير كلمة المرور</button>
     <div class="msg" id="apMsg"></div>
-    <div id="apOutBox" style="display:none;margin-top:12px;"><b>انسخ هذه الأسطر وضعها مكان القيم القديمة داخل SUPER_ADMIN في index.html:</b>
+    <div id="apOutBox" style="display:none;margin-top:12px;"><b>تم التغيير. لا تنسخ هذه الأسطر إلى أي ملف.</b>
       <textarea id="apOut" rows="4" readonly style="width:100%;direction:ltr;font-family:Consolas,monospace;"></textarea>
       <p class="sub">بعد لصقها: غيّر رقم app-version ثم ارفع الملف. لا تُغلق هذه الصفحة قبل نسخها.</p></div>
   </div>`;
@@ -15057,7 +15058,7 @@ function drawAttachInboxTable(wrap, role){
     rows.forEach((a, idx)=>{
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${idx+1}</td><td>${xe(a.subject||"—")}</td><td class="a-open"></td>
-        <td>${a.senderRole?roleName[a.senderRole]||a.senderRole:"—"}</td><td>${a.senderName||"—"}</td><td>${a.createdDate||"—"}</td><td class="a-download"></td>`;
+        <td>${a.senderRole?roleName[a.senderRole]||a.senderRole:"—"}</td><td>${regEsc(a.senderName||"—")}</td><td>${a.createdDate||"—"}</td><td class="a-download"></td>`;
       tbody.appendChild(tr);
 
       // بند 1، 10: الضغط على خلية "الرابط/الملف" يفتح الملف أو الرابط الخارجي مباشرة (بعنوان صحيح وعرض داخل الصفحة إن أمكن)
@@ -15284,7 +15285,7 @@ function drawCorrInboxTable(wrap, role){
     rows.forEach((c, idx)=>{
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${idx+1}</td><td>${xe(c.subject||"—")}</td>
-        <td>${c.senderRole?roleName[c.senderRole]||c.senderRole:"—"}</td><td>${c.senderName||"—"}</td><td>${c.createdDate||"—"}</td><td class="c-reply" style="min-width:200px;"></td>`;
+        <td>${c.senderRole?roleName[c.senderRole]||c.senderRole:"—"}</td><td>${regEsc(c.senderName||"—")}</td><td>${c.createdDate||"—"}</td><td class="c-reply" style="min-width:200px;"></td>`;
       tbody.appendChild(tr);
 
       const replyCell = tr.querySelector(".c-reply");
@@ -15924,7 +15925,7 @@ function drawTasksInboxTable(wrap, role){
     rows.forEach(({t,i})=>{
       const tr = document.createElement("tr");
       tr.innerHTML = `<td>${xe(t.title||"—")}</td><td>${t.senderRole ? roleName[t.senderRole]||t.senderRole : "—"}</td>
-        <td>${t.senderName||"—"}</td><td>${subjectOfSender(t)}</td><td>${t.deliveryOrdinal||"—"}</td><td>${t.deliveryDay||"—"}</td><td class="tk-deliver"></td><td class="tk-exec"></td>`;
+        <td>${regEsc(t.senderName||"—")}</td><td>${regEsc(subjectOfSender(t))}</td><td>${t.deliveryOrdinal||"—"}</td><td>${t.deliveryDay||"—"}</td><td class="tk-deliver"></td><td class="tk-exec"></td>`;
 
       // بند 16/27: زر "تم" للتسليم — يضيء عند الضغط ولا يمكن إطفاؤه مرة أخرى من المستقبِل
       const deliverTd = tr.querySelector(".tk-deliver");
