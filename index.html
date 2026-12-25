@@ -695,7 +695,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style id="tenantStyles">
 
   /* ===================== تعدد المؤسسات: مكونات مشتركة ===================== */
@@ -2412,23 +2412,7 @@ function sanitizeLoadedModels(){
   if(hasPlainPasswords()) migrateCredentials();
 }
 
-/* استعادة حساب المعلم "أحمد أبوذكري" (مرة واحدة): يُضاف إن لم يكن موجودًا، بكل الصفوف والمواد ليرى كل نماذجه المحفوظة في قاعدة البيانات. */
-function seedRestoredTeacher(){
-  try{
-    if(ROOT.seededTeacherAhmed) return;
-    ROOT.seededTeacherAhmed = true;
-    const name = "أحمد أبوذكري";
-    withScope(DEFAULT_ORG_ID, ()=>{
-      if(DB.teachers.some(t=>t && Sec.norm(t.username)===Sec.norm(name))) return;
-      DB.teachers.push({
-        username:name, passSalt:"XsCtZO43ZofNFcZ/C9rVSQ==", passHash:"Nb7olSNycGqg4j9H9Wcy5Qg33vEhftwhRVA7Bri9qfs=", passIter:120000,
-        grades:ALL_GRADES.slice(), classes:["1","2","3","4","5","6","7","8","9","10"], subjects:subjectNamesList().slice(),
-        active:true, createdAt:Date.now(), restored:true
-      });
-    });
-    try{ saveDB(); }catch(e){}
-  }catch(e){ console.error(e); }
-}
+function seedRestoredTeacher(){ /* أُزيل حساب الاستعادة المضمّن: لا تُحفظ بيانات دخول في الشيفرة */ }
 
 /* نقل المعلم "أحمد أبوذكري" (مرة واحدة تلقائيًا، وبلا رجعة) إلى مؤسسة جديدة خاصة به باسم "مدارس التعلم
    النموذجية" بصفته موظفًا فيها، مع نقل نماذجه في "الصف الأول" معه. تُنشأ المؤسسة إن لم تكن موجودة، وتبقى
@@ -2678,6 +2662,18 @@ function credStrip(kind, list){
   if(!STRICT || !Array.isArray(list) || !CRED_KINDS_CLOUD.includes(kind)) return list;
   return list.map(r=>{ if(!r || typeof r !== "object") return r; const c = Object.assign({}, r); CRED_HASH_FIELDS.forEach(f=>{ delete c[f]; }); return c; });
 }
+/* علامات الطالب/ولي الأمر على التكليفات: يُكتب الحقل وحده (القواعد تمنعهما من تعديل القائمة) */
+async function markOwn(kind, item, field){
+  const me = CLOUD_ME; if(!me || isStaffRole(me.role) || !firebaseDB || !item) return;
+  try{
+    const base = "orgData/"+me.orgId+"/"+kind, sn = await firebaseDB.ref(base).get();
+    const hit = Object.entries(sn.val()||{}).find(([k,v])=>v && v.id===item.id); if(!hit) return;
+    if(field==="hiddenFor" || field==="seenBy"){
+      const cur = Object.values(hit[1][field]||{}), name = field==="seenBy" ? currentViewerId() : session.user.username;
+      if(!cur.includes(name)) await firebaseDB.ref(base+"/"+hit[0]+"/"+field+"/"+Object.keys(hit[1][field]||{}).length).set(name);
+    } else await firebaseDB.ref(base+"/"+hit[0]+"/"+field).set(true);
+  }catch(e){ console.warn(e); alert("تعذّر حفظ العلامة. تحقق من الاتصال وأعد المحاولة."); }
+}
 function planShardWrites(payload, me){
   const ups = {}, hs = {}, pk = {}, skipped = [], isAdm = !!me && me.role==="admin";
   const set = (path, key, val)=>{ const h = hashKey(val); if(shardHashes[key] === h) return; ups[path] = (h==="" ? null : val); hs[key] = h; pk[path] = key; };
@@ -2702,7 +2698,7 @@ if(SERVER_EXAM && !isStaffRole(me.role) && k === "results") return;   /* الخ�
       });
       return;
     }
-    if(SHARD_ARRAYS.includes(k)){
+    if(SHARD_ARRAYS.includes(k)){ if(me && !isStaffRole(me.role) && ["tasks","attachTasks","attachments"].includes(k)) return;
       const by = {}; toArr(v).forEach(it=>{ const o = orgOfItem(it); (by[o] = by[o] || []).push(it); });
       const orgs = new Set(Object.keys(by)); (shardOrgs[k] || []).forEach(o=>orgs.add(o));
       orgs.forEach(oid=>{
@@ -3049,7 +3045,7 @@ const RealAuth = (function(){
       .catch(e=>note("تعذّر تحديث دخول «"+u+"»: "+((e&&(e.code||e.message))||e)));
   }
   /* تسجيل ذاتي في الوضع الصارم: يُنشأ الحساب ويُكتب طلب في registrations بانتظار اعتماد المشرف (لا صلاحية قبله) */
-  async function registerAccount(username, password, role, orgId, rec){
+  async function registerAccount(username, password, role, orgId, rec, jc){
     await ensureFirebaseAuth();
     const auth = firebase.auth(), uh = await Sec.userHash(username), pw = fbPw(password), n = await getVer(uh), em = emailFor(uh, n);
     let user = null;
@@ -3066,10 +3062,10 @@ const RealAuth = (function(){
     }
     // تفعيل فوري: إن كان التفعيل التلقائي للطلاب مشغّلًا تسمح القواعد للطالب بإنشاء صلاحيته وسجله بنفسه دون انتظار دخول أي مشرف.
     // وإن رفضت القواعد (مغلق التفعيل التلقائي أو لم تُنشر القواعد الجديدة) نرجع تلقائيًا إلى طلب الاعتماد المعتاد.
-    if(role==="student" && orgId){
+    if(role==="student" && orgId && jc){
       let roleOk = false;
       try{
-        await firebaseDB.ref("roles/"+user.uid).set({ role:"student", orgId, u:uh, at:TS() }); roleOk = true;
+        await firebaseDB.ref("roles/"+user.uid).set({ role:"student", orgId, u:uh, at:TS(), jc }); roleOk = true;
         const rec2 = Object.assign(JSON.parse(JSON.stringify(rec)), { active:true, orgId });
         await firebaseDB.ref("userData/"+orgId+"/"+uh+"/students").set([rec2]);
         await signOut();
@@ -3083,7 +3079,7 @@ const RealAuth = (function(){
     await firebaseDB.ref("registrations/"+user.uid).set({ u:uh, role, orgId:orgId||"", rec:JSON.parse(JSON.stringify(rec)), at:TS() });
     }catch(e){ await signOut(); return { ok:false, code:(e && e.code) || "write-failed" }; }
     /* فشل التفعيل الفوري: نطلب من الخادم تفعيل الطالب الآن (يتحقق بنفسه من الشروط) بدل انتظار دخول مدير المؤسسة */
-    if(role==="student" && orgId && typeof Backend!=="undefined" && Backend.on()){
+    if(false /* الخادم كان يفعّل دون رمز */ && typeof Backend!=="undefined" && Backend.on()){
       try{
         await Promise.race([Backend.warm(60000), new Promise(r=>setTimeout(r, 60000))]);
         const j = await Promise.race([Backend.call("POST", "/api/register/finalize"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("timeout")), 30000))]);
@@ -3200,7 +3196,7 @@ async function strictRegister(d){
     const cred = await Sec.hashPassword(d.password);
     const rec = Object.assign({ username:d.username, institution:d.institution, orgId:d.orgId, createdAt:Date.now(), selfRegistered:true }, d.extra, cred);
     if(d.role !== "parent") rec.stage = d.stage;
-    const r = await RealAuth.registerAccount(d.username, d.password, d.role, d.orgId, rec);
+    const r = await RealAuth.registerAccount(d.username, d.password, d.role, d.orgId, rec, d.jc);
     if(r.ok) return r;
     if(r.code==="taken") return { ok:false, msg:"اسم المستخدم هذا (أو ما يماثله) مسجَّل مسبقًا، اختر اسمًا آخر." };
     return { ok:false, msg:"تعذّر إرسال الطلب ("+(r.code||"خطأ")+"). تحقق من الاتصال وأعد المحاولة." };
@@ -3274,6 +3270,7 @@ const SecurityPanel = (function(){
     return null;
   }
   async function approve(uid, reg, auto){
+    if(auto) return { skip:"بانتظار مراجعتك واعتمادك (حمايةً من التسجيل من خارج المدرسة)" };
     const role = reg.role, kind = KIND[role], rec = reg.rec;
     if(!kind || !rec || !rec.username) return { skip:"طلب غير صالح" };
     const org = orgById(reg.orgId);
@@ -3289,10 +3286,11 @@ const SecurityPanel = (function(){
     if(usernameConflict(rec.username)){
       const KINDS3 = [["students","student"],["teachers","teacher"],["parents","parent"]];
       let ex = null; KINDS3.forEach(([k,ro])=>{ (ROOT[k]||[]).forEach(r0=>{ if(!ex && r0 && r0.orgId===reg.orgId && r0.username && Sec.norm(r0.username)===Sec.norm(rec.username)) ex = { kind:k, role:ro, r:r0 }; }); });
-      if(!(ex && rec.relink)) return { skip:"اسم المستخدم مكرر" };
-      if(auto) return { skip:"طلب ربط لحساب موجود: يلزمه اعتماد يدوي للتأكد من هوية صاحبه" };
+      const same = !!(ex && ex.role===role && rec.passHash && ex.r.passHash===rec.passHash);   // سجل هذا الطلب نفسه من محاولة سابقة لم تكتمل
+      if(!(ex && (rec.relink || same))) return { skip:"اسم المستخدم مكرر" };
+      if(auto && !same) return { skip:"طلب ربط لحساب موجود: يلزمه اعتماد يدوي للتأكد من هوية صاحبه" };
       if(reg.u !== await Sec.userHash(ex.r.username)) return { skip:"بصمة الطلب لا تطابق السجل الموجود" };
-      ex.r.active = true; saveDB();
+      ex.r.active = true; ex.r.createdAt = Date.now(); try{ delete ROOT.deletedUsers[tombKey(ex.kind, userKeyOf(ex.r))]; }catch(e){} saveDB();
       let saved0 = false; try{ saved0 = await persistAndVerify(ex.kind, ex.r, reg.orgId); }catch(e){ console.error(e); }
       if(!saved0) return { skip:"سجل هذا المستخدم غير محفوظ في السحابة بعد؛ انتظر لحظات وأعد الاعتماد" };
       await firebaseDB.ref("roles/"+uid).set({ role:ex.role, orgId:reg.orgId||"", u:reg.u, at:TS() });
@@ -3310,7 +3308,8 @@ const SecurityPanel = (function(){
       if(role==="student") active = autoActivateOn("Students"); else if(role==="teacher") active = autoActivateOn("Teachers");
     }finally{ SCOPE.orgId = prev; }
     if(auto && !active) return { skip:"بانتظار الاعتماد اليدوي" };
-    const r = JSON.parse(JSON.stringify(rec)); r.active = true; r.orgId = reg.orgId;
+    const r = JSON.parse(JSON.stringify(rec)); r.active = true; r.orgId = reg.orgId; r.createdAt = Date.now();   // أحدث من أي شاهد حذف قديم للاسم نفسه
+    try{ delete ROOT.deletedUsers[tombKey(kind, userKeyOf(r))]; }catch(e){}
     if(!Array.isArray(ROOT[kind])) ROOT[kind] = [];
     ROOT[kind].push(r);
     if(role==="teacher"){ try{ SCOPE.orgId = reg.orgId; linkTeacherRelations(r); }finally{ SCOPE.orgId = prev; } }
@@ -3334,6 +3333,7 @@ const SecurityPanel = (function(){
     btn.innerHTML = "🔐" + (pendingCount ? `<span style="position:absolute;top:-6px;right:-6px;background:#d33;color:#fff;border-radius:10px;font-size:11px;padding:1px 6px">${pendingCount}</span>` : "");
     btn.title = pendingCount ? "طلبات تسجيل بانتظار الاعتماد: "+pendingCount : "الأمان وطلبات التسجيل";
   }
+  const autoWhy = {};   // سبب تعثّر الاعتماد التلقائي لكل طلب، يظهر في لوحة الطلبات
   async function processAuto(){
     if(busy || !canManage() || !firebaseDB || !cloudSynced) return;
     busy = true;
@@ -3341,8 +3341,8 @@ const SecurityPanel = (function(){
       if(session.role==="admin" && !pubDone){ try{ await RealAuth.syncPublicOrgs(); pubDone = true; }catch(e){} }
       const all = await loadPending(); let left = 0;
       for(const uid of Object.keys(all)){
-        let r = {}; try{ r = await approve(uid, all[uid], true); }catch(e){ console.error(e); r = { skip:"خطأ" }; }
-        if(!r.ok) left++;
+        let r = {}; try{ r = await approve(uid, all[uid], true); }catch(e){ console.error(e); r = { skip:"خطأ: "+(e.code||e.message) }; }
+        if(!r.ok){ left++; autoWhy[uid] = r.skip||""; } else delete autoWhy[uid];
       }
       pendingCount = left; paint();
     }catch(e){ /* لا صلاحية قراءة أو لا اتصال: لا شيء */ }
@@ -3460,6 +3460,7 @@ async function readiness(){
       <button id="spBackV2" style="cursor:pointer;padding:6px 14px">الرجوع إلى (2)</button>
       <div id="spOut3" style="margin-top:10px;font-size:14px"></div>` : "");
     body.innerHTML = html;
+    body.querySelectorAll(".sp-row").forEach(row=>{ const why = autoWhy[row.dataset.uid], st = row.querySelector(".sp-st"); if(why && st) st.textContent = "لم يُعتمد تلقائيًا: "+why; });
     body.querySelectorAll(".sp-row button").forEach(b=>b.addEventListener("click", async ()=>{
       const row = b.closest(".sp-row"), uid = row.dataset.uid, st = row.querySelector(".sp-st"), act = b.dataset.act;
       row.querySelectorAll("button").forEach(x=>x.disabled = true); st.textContent = "…";
@@ -5046,7 +5047,8 @@ function renderRegFields(role){
       <label>المشرف (اختياري)</label><select id="regSup">${regOptions(coords, "بدون / غير محدد")}</select>`;
   } else if(role==="student"){
     html += `<label>الصف</label><select id="regGrade" disabled>${regOptions([], "اختر المرحلة أولًا")}</select>
-             <label>الفصل</label><select id="regClass">${regOptions(REG_CLASSES, "اختر الفصل")}</select>`;
+             <label>الفصل</label><select id="regClass">${regOptions(REG_CLASSES, "اختر الفصل")}</select>
+<label>رمز الانضمام من مدرستك (للتفعيل الفوري)</label><input id="regJoin" autocomplete="off" maxlength="12">`;
   } else if(role==="parent"){
     html += `<label>اسم المستخدم للطالب (ابنك/ابنتك) كما سُجِّل في المنصة</label><input type="text" id="regChild" autocomplete="off">`;
   }
@@ -5181,12 +5183,12 @@ async function submitRegistration(){
     if(STRICT){                              // المرحلة 2: التسجيل ينشئ حسابًا حقيقيًا وطلبًا بانتظار اعتماد المشرف
       if(regRole==="parent"){ const cu = val("regChild"); if(!cu){ setRegMsg("اكتب اسم مستخدم الطالب."); return; } extra = { childUsername: cu }; }
       setRegMsg("⏳ جارٍ إنشاء حسابك وتفعيله… قد يستغرق ذلك حتى دقيقة، لا تغلق الصفحة.", "ok");
-      const res = await strictRegister({ username, password, role:regRole, orgId:regOrgId, institution, stage, extra });
+      const res = await strictRegister({ jc: val("regJoin").toUpperCase(), username, password, role:regRole, orgId:regOrgId, institution, stage, extra });
       if(!res.ok){ setRegMsg(res.msg); return; }
       regRateNote(); closeOverlay("registerOverlay"); clearMsg();
       const m = res.instant
         ? "تم تسجيلك وتفعيل حسابك فورًا. يمكنك الدخول الآن باسم المستخدم وكلمة المرور اللتين أنشأتهما. (سيحدّد معلمك صفك وفصلك لاحقًا.)"
-        : "تم استلام طلب تسجيلك. سيُعتمد حسابك من إدارة مؤسستك (تلقائيًا أو بعد المراجعة). احفظ اسم المستخدم وكلمة المرور اللتين أنشأتهما.";
+        : "تم استلام طلب تسجيلك. سيُعتمد حسابك عند دخول إدارة مؤسستك إلى المنصة بعد المراجعة. احفظ اسم المستخدم وكلمة المرور اللتين أنشأتهما.";
       showMsg(m, "ok"); showNoticeModal(m, "تم استلام طلبك");
       usernameInput.value = username; regFieldsBox.innerHTML = ""; regFieldsBox.classList.add("hidden"); regRole = null;
       return;
@@ -5211,7 +5213,7 @@ async function submitRegistration(){
     saveDB(); flushSaveDBNow();
     regRateNote();
     closeOverlay("registerOverlay"); clearMsg();
-    const MSG_PENDING_24H = "سيتم تفعيل حسابك بعد 24 ساعة فاحفظ اسم المستخدم وكلمة المرور اللتان أنشأتهما لتتمكن من الدخول";
+    const MSG_PENDING_24H = "حسابك بانتظار اعتماد إدارة مؤسستك، فاحفظ اسم المستخدم وكلمة المرور اللتان أنشأتهما لتتمكن من الدخول";
     showMsg(activeNow ? "تم إنشاء حسابك وتفعيله بنجاح. يمكنك تسجيل الدخول الآن باسم المستخدم وكلمة المرور."
                       : MSG_PENDING_24H, "ok");
     if(!activeNow) showNoticeModal(MSG_PENDING_24H, "تم إنشاء حسابك");
@@ -5276,7 +5278,7 @@ function markAttachSeen(a){
   if(session && session.user && session.user.preview) return;
   if(!Array.isArray(a.seenBy)) a.seenBy = [];
   const id = currentViewerId();
-  if(!a.seenBy.includes(id)){ a.seenBy.push(id); saveDB(); }
+  if(!a.seenBy.includes(id)){ a.seenBy.push(id); markOwn((DB.attachTasks||[]).includes(a) ? "attachTasks" : "attachments", a, "seenBy"); saveDB(); }
   refreshAttachBell();
 }
 function refreshAttachBell(){
@@ -6332,9 +6334,29 @@ function renderAssignmentsWindow(view){
     refreshAutoActBtn();
     drawAssignTable(key);
   }
+  function joinCodeBtn(after, show){
+    let j = document.getElementById("joinCodeBtn");
+    if(!j){
+      j = document.createElement("button"); j.id = "joinCodeBtn"; j.type = "button"; j.className = "chip-btn"; j.textContent = "🔑 رمز الانضمام";
+      after.parentNode.insertBefore(j, after.nextSibling);
+      j.addEventListener("click", async ()=>{
+        const orgs = ROOT.organizations||[], org = session.orgId || SCOPE.orgId || (orgs.length===1 ? orgs[0].id : "");
+        if(!org){ alert("اختر المؤسسة أولًا."); return; }
+        try{
+          const ref = firebaseDB.ref("joinCodes/"+org), sn = await ref.get(), old = sn.val();
+          if(old && !confirm("رمز الانضمام الحالي: "+old+"\nهل تريد تغييره؟")) return;
+          const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", code = Array.from(crypto.getRandomValues(new Uint8Array(8)), x=>A[x%A.length]).join("");
+          await ref.set(code); alert("رمز الانضمام الجديد: "+code+"\nأعطه لطلاب مدرستك فقط.");
+        }catch(e){ alert("تعذّر: "+(e.code||e.message)+" — تأكد من نشر القواعد الجديدة."); }
+      });
+    }
+    j.style.display = show ? "" : "none";
+  }
   function refreshAutoActBtn(){
     const b = document.getElementById("autoActBtn");
-    if(activeTab!=="students" && activeTab!=="teachers"){ b.style.display="none"; return; }
+    if(activeTab!=="students" && activeTab!=="teachers"){ b.style.display="none"; const j=document.getElementById("joinCodeBtn"); if(j) j.style.display="none"; return; }
+    joinCodeBtn(b, activeTab==="students");
+    if(activeTab==="teachers"){ b.style.display="none"; return; }
     const on = autoActivateOn(activeTab==="students" ? "Students" : "Teachers");
     b.style.display = "";
     b.textContent = on ? "⏸ إيقاف التفعيل التلقائي" : "▶ تشغيل التفعيل التلقائي";
@@ -6588,7 +6610,7 @@ function renderRelationsLookup(){
     const coords = DB.coordinators.filter(c=>(c.grades||[]).includes(s.grade) && (c.classes||[]).includes(String(s.cls)));
     box.innerHTML = `
       <div class="qitem">
-        <div><b>الصف:</b> ${s.grade||"غير محدد"} — <b>الفصل:</b> ${s.cls||"غير محدد"}</div>
+        <div><b>الصف:</b> ${xe(s.grade||"غير محدد")} — <b>الفصل:</b> ${xe(s.cls||"غير محدد")}</div>
         <div style="margin-top:6px;"><b>المعلمون:</b> ${namesListHtml(teachers.map(t=>t.username))}</div>
         <div style="margin-top:6px;"><b>المنسقون:</b> ${namesListHtml(coords.map(c=>c.username))}</div>
       </div>`;
@@ -7655,7 +7677,7 @@ function renderFormsWindow(view, role, bankMode){
           <button class="small-btn on" id="dupAll" style="margin-bottom:10px;">🧹 حذف كل المكرر (إبقاء أول نسخة من كل سؤال)</button>` : `<p style="font-weight:800;color:#15803d">✅ لا توجد أسئلة مكررة.</p>`}
         ${r.groups.map((g,gi)=>`<div style="border:1.5px solid #d8d8d8;border-radius:10px;padding:8px;margin-bottom:10px;">
           <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:6px;"><b>مجموعة ${gi+1} — تكرر ${g.length} مرات</b><button class="small-btn" data-keep="${gi}">إبقاء الأول وحذف الباقي</button></div>
-          ${g.map((it,ii)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px dashed #ddd;"><span style="flex:0 0 auto;font-weight:800">#${it.n}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere;">${esc2(it.text)} <small style="opacity:.6">(${it.kind}${it.opts?" — "+it.opts+" خيارات":""})</small></span><button class="small-btn" data-go="${gi}:${ii}">📍 اذهب</button><button class="small-btn" data-del="${gi}:${ii}">🗑 احذف</button></div>`).join("")}
+          ${g.map((it,ii)=>`<div style="display:flex;gap:8px;align-items:center;padding:4px 0;border-top:1px dashed #ddd;"><span style="flex:0 0 auto;font-weight:800">#${xe(it.n)}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere;">${esc2(it.text)} <small style="opacity:.6">(${it.kind}${it.opts?" — "+it.opts+" خيارات":""})</small></span><button class="small-btn" data-go="${gi}:${ii}">📍 اذهب</button><button class="small-btn" data-del="${gi}:${ii}">🗑 احذف</button></div>`).join("")}
         </div>`).join("")}
         <p style="font-size:12.5px;opacity:.75;margin-top:8px;">بعد الحذف اضغط «💾 حفظ» في شريط النموذج لتثبيت التعديل.</p></div>`;
       ov.querySelector("#dupClose").onclick = ()=>ov.remove();
@@ -7893,7 +7915,7 @@ performSave();
         <button type="button" class="renamePencil" title="إعادة تسمية" style="position:absolute; top:0; left:0; border:none; background:none; font-size:13px; cursor:pointer; z-index:2;">✏️</button>
         ${bankMode
           ? `<div style="font-size:11px; font-weight:700; padding:14px 2px 0; text-align:center;">${(m.title||"بنك")}</div>${isSched ? '<div class="sched-badge">مجدول</div>' : ""}`
-          : `<div style="font-size:11px; font-weight:700; padding-top:14px;">${isTest ? "اختبار" : "نموذج"}</div><div style="font-size:24px; font-weight:900; line-height:1;">${m.number}</div>${m.customTitle ? `<div style="font-size:10.5px; font-weight:700; padding:0 2px; text-align:center; color:var(--accent); word-break:break-word;">${m.title}</div>` : ""}${isSched ? '<div class="sched-badge">مجدول</div>' : ""}`}
+          : `<div style="font-size:11px; font-weight:700; padding-top:14px;">${isTest ? "اختبار" : "نموذج"}</div><div style="font-size:24px; font-weight:900; line-height:1;">${m.number}</div>${m.customTitle ? `<div style="font-size:10.5px; font-weight:700; padding:0 2px; text-align:center; color:var(--accent); word-break:break-word;">${xe(m.title)}</div>` : ""}${isSched ? '<div class="sched-badge">مجدول</div>' : ""}`}
       `;
       icon.title = bankMode ? (m.title||"بنك") : `${m.customTitle ? m.title+" — " : ""}${isTest ? "اختبار" : "نموذج"}${isSched ? " مجدول" : ""} ${m.number}`;
       icon.addEventListener("click", (e)=>{
@@ -9245,7 +9267,7 @@ function openPreviewModal(model, data){
         partsHTML.push(`<div class="qitem"><span class="qnum">${qNum}</span>${labelFor(q)}</div>`);
       }
     });
-    body.innerHTML = `<p class="sub">${model.title} — ${model.grade} — ${model.term}${model.subject ? " — "+model.subject : ""} — عدد الأسئلة: ${data.length}</p>` +
+    body.innerHTML = `<p class="sub">${xe(model.title)} — ${xe(model.grade)} — ${model.term}${xe(model.subject ? " — "+model.subject : "")} — عدد الأسئلة: ${data.length}</p>` +
       partsHTML.join("");
     body.querySelectorAll("[data-gbank]").forEach(bankEl=>{
       const tagged = grammarGroups[Number(bankEl.dataset.gbank)] || [];
@@ -12079,8 +12101,8 @@ function renderStudentModelsList(view, mode){
         card.innerHTML = `
           <div class="smc-kind">${isTest ? "اختبار" : "نموذج"}</div>
           <div class="smc-num">${m.number}</div>
-          ${m.customTitle ? `<div class="smc-title" style="font-size:12px; font-weight:800; text-align:center; padding:0 4px; word-break:break-word;">${m.title}</div>` : ""}
-          <div class="smc-subject">${m.subject || "—"}</div>
+          ${m.customTitle ? `<div class="smc-title" style="font-size:12px; font-weight:800; text-align:center; padding:0 4px; word-break:break-word;">${xe(m.title)}</div>` : ""}
+          <div class="smc-subject">${xe(m.subject || "—")}</div>
           <div class="smc-status">${solved ? "✅ محلول" : "⬜ لم يُحل"}</div>
         `;
         card.addEventListener("click", ()=>renderSolveView(view, m));
@@ -12360,7 +12382,7 @@ function renderSolveView(view, model, forceRetry, justSubmitted){
   if(model && model.lesson===true && Array.isArray(model.data) && model.data.length && model.data.every(q=>q && q.type==="htmlapp")){ renderHtmlLessonView(view, model); return; }
   view.innerHTML = `
     <button class="chip-btn" id="solveBack">◀ رجوع</button>
-    <h2 style="margin-top:10px;">${model.title} — ${model.grade} — ${model.term}${model.subject ? " — "+model.subject : ""}</h2>
+    <h2 style="margin-top:10px;">${xe(model.title)} — ${xe(model.grade)} — ${model.term}${xe(model.subject ? " — "+model.subject : "")}</h2>
     <p class="sub">أجب عن جميع الأسئلة ثم اضغط "إرسال". لن يُحفظ حلّك إلا بعد الإرسال.</p>
     <div id="testTimerBox"></div>
     <div id="solveArea"></div>
@@ -12384,7 +12406,7 @@ function renderSolveView(view, model, forceRetry, justSubmitted){
     if(prevStart && Date.now() >= prevStart + model.testDuration*60000){
       view.innerHTML = `
         <button class="chip-btn" id="solveBack">◀ رجوع</button>
-        <h2 style="margin-top:10px;">${model.title} — ${model.grade} — ${model.term}${model.subject ? " — "+model.subject : ""}</h2>
+        <h2 style="margin-top:10px;">${xe(model.title)} — ${xe(model.grade)} — ${model.term}${xe(model.subject ? " — "+model.subject : "")}</h2>
         <div class="msg show err" style="margin-top:16px;">انتهت مدة الاختبار المحددة لك من المعلم، ولا يمكنك الدخول إليه الآن.</div>
       `;
       document.getElementById("solveBack").addEventListener("click", ()=>renderStudentModelsList(view,"all"));
@@ -13650,7 +13672,7 @@ function buildTermGradeTable(term, results){
       missing++; return "—";
     });
     const pct = Math.round(sum/grandTotal*100);
-    html += `<tr><td>${student}</td><td>${info.grade}</td><td>${info.cls}</td>${cells.map(c=>`<td>${c}</td>`).join("")}<td>${missing}</td><td>${sum}</td><td>${tierLabel(pct)} (${pct}%)</td></tr>`;
+    html += `<tr><td>${xe(student)}</td><td>${xe(info.grade)}</td><td>${xe(info.cls)}</td>${cells.map(c=>`<td>${c}</td>`).join("")}<td>${missing}</td><td>${sum}</td><td>${tierLabel(pct)} (${pct}%)</td></tr>`;
     prevGrade = info.grade; prevCls = info.cls;
     if(i===studentEntries.length-1){
       const classGroup = studentEntries.filter(([,inf])=>inf.grade===prevGrade && inf.cls===prevCls);
@@ -14862,7 +14884,7 @@ function drawAttachSendTable(wrap, role){
 
       const subjOpts = senderSubjectOptions();
       const subjSel = document.createElement("select"); subjSel.style.width="100%";
-      subjSel.innerHTML = `<option value="">—</option>` + subjOpts.map(sv=>`<option value="${sv}" ${a.subject===sv?"selected":""}>${sv}</option>`).join("")
+      subjSel.innerHTML = `<option value="">—</option>` + subjOpts.map(sv=>`<option value="${xe(sv)}" ${a.subject===sv?"selected":""}>${xe(sv)}</option>`).join("")
         + ((role!=="admin" && role!=="orgadmin") ? "" : `<option value="كل المواد" ${a.subject==="كل المواد"?"selected":""}>كل المواد</option>`);
       subjSel.addEventListener("change", ()=>{ a.subject = subjSel.value; saveDB(); });
       tr.querySelector(".a-subject").appendChild(subjSel);
@@ -14994,7 +15016,7 @@ function openAttachmentPreview(a){
   } else {
     bodyHtml = `<div style="font-family:Tajawal,Arial,sans-serif; padding:60px 20px; text-align:center; color:#eee;">
       <p style="font-size:16px;">تعذّر عرض هذا النوع من الملفات مباشرة داخل المتصفح.</p>
-      <a href="${a.url}" download="${a.name||'مرفق'}" style="display:inline-block; margin-top:16px; padding:10px 22px; background:#2a7a54; color:#fff; border-radius:8px; text-decoration:none; font-weight:700;">⬇ تحميل الملف</a>
+      <a href="${a.url}" download="${xe(a.name||'مرفق')}" style="display:inline-block; margin-top:16px; padding:10px 22px; background:#2a7a54; color:#fff; border-radius:8px; text-decoration:none; font-weight:700;">⬇ تحميل الملف</a>
     </div>`;
   }
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${safeTitle}</title>
@@ -15025,7 +15047,7 @@ function drawAttachInboxTable(wrap, role){
     const rows = mine();
     if(!rows.length){ alert("لا توجد مرفقات لحذفها."); return; }
     if(!confirm(`سيتم حذف ${rows.length} مرفقًا من صندوق واردك نهائيًا. هل أنت متأكد؟`)) return;
-    rows.forEach(a=>{ a.hiddenFor = a.hiddenFor || []; if(!a.hiddenFor.includes(user.username)) a.hiddenFor.push(user.username); });
+    rows.forEach(a=>{ a.hiddenFor = a.hiddenFor || []; if(!a.hiddenFor.includes(user.username)) a.hiddenFor.push(user.username); markOwn("attachTasks", a, "hiddenFor"); });
     saveDB(); draw();
   };
   function draw(){
@@ -15034,7 +15056,7 @@ function drawAttachInboxTable(wrap, role){
     if(!rows.length){ tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-note">لا توجد مرفقات واردة حاليًا</td></tr>`; return; }
     rows.forEach((a, idx)=>{
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${idx+1}</td><td>${a.subject||"—"}</td><td class="a-open"></td>
+      tr.innerHTML = `<td>${idx+1}</td><td>${xe(a.subject||"—")}</td><td class="a-open"></td>
         <td>${a.senderRole?roleName[a.senderRole]||a.senderRole:"—"}</td><td>${a.senderName||"—"}</td><td>${a.createdDate||"—"}</td><td class="a-download"></td>`;
       tbody.appendChild(tr);
 
@@ -15261,7 +15283,7 @@ function drawCorrInboxTable(wrap, role){
     if(!rows.length){ tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-note">لا توجد مراسلات واردة حاليًا</td></tr>`; return; }
     rows.forEach((c, idx)=>{
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${idx+1}</td><td>${c.subject||"—"}</td>
+      tr.innerHTML = `<td>${idx+1}</td><td>${xe(c.subject||"—")}</td>
         <td>${c.senderRole?roleName[c.senderRole]||c.senderRole:"—"}</td><td>${c.senderName||"—"}</td><td>${c.createdDate||"—"}</td><td class="c-reply" style="min-width:200px;"></td>`;
       tbody.appendChild(tr);
 
@@ -15348,7 +15370,7 @@ function renderMindBankWindow(view){
       card.style.cssText = "border:1.5px solid #ddd; border-radius:8px; overflow:hidden; background:#fff;";
       card.innerHTML = `<img src="${item.src}" style="width:100%; height:110px; object-fit:cover; display:block;">
         <div style="padding:6px 8px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
-          <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.name||"صورة"}</span>
+          <span style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${xe(item.name||"صورة")}</span>
           <button class="icon-btn danger" title="حذف" style="flex:0 0 auto;">🗑</button>
         </div>`;
       card.querySelector("button").addEventListener("click", ()=>{
@@ -15380,13 +15402,20 @@ function renderMindBankWindow(view){
    البيانات DB.students، مع تقييد الظهور: كل معلم لا يرى ولا يضيف إلا الطلاب الذين
    أضافهم بنفسه (عبر علامة addedByTeacher)، فلا تظهر له بيانات طلاب معلم آخر.
    ============================================================ */
+/* تنقية النص قبل وضعه داخل HTML (منع حقن الشيفرة) */
+function xe(v){ return String(v==null?"":v).replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+/* توحيد كتابة الصف/الفصل قبل المقارنة: المسافات والهمزات والأرقام العربية */
+function normClassKey(v){
+  return String(v==null?"":v).replace(/[\u200e\u200f\u064b-\u0652\u0640]/g,"").replace(/[أإآ]/g,"ا")
+    .replace(/[٠-٩]/g, d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/\s+/g," ").trim();
+}
 function studentBelongsToTeacher(s, t){
   // الطالب «طالب هذا المعلم» إذا كان صفه وفصله ضمن ما أُسند للمعلم في جدول «بيانات المعلمين» (مبدأ أقل الصلاحيات:
   // بلا إسناد لا يرى شيئًا) — بغض النظر عمّن أضاف الطالب (مدير المؤسسة أو المعلم أو التسجيل الذاتي).
   if(!s || !t) return false;
-  const grades = (t.grades||[]), classes = (t.classes||[]).map(String);
+  const grades = (t.grades||[]).map(normClassKey), classes = (t.classes||[]).map(normClassKey);
   if(!grades.length || !classes.length) return false;
-  return grades.includes(s.grade) && classes.includes(String(s.cls));
+  return grades.includes(normClassKey(s.grade)) && classes.includes(normClassKey(s.cls));
 }
 function renderMyStudentsWindow(view, role){
   const teacherUsername = session.user.username;
@@ -15463,7 +15492,7 @@ function renderMyStudentsWindow(view, role){
     const wrap = document.getElementById("myStTableWrap");
     const namesList = document.getElementById("myStNamesList");
     let rows = mine();
-    if(namesList) namesList.innerHTML = mine().map(({r})=>`<option value="${r.username}">`).join("");
+    if(namesList) namesList.innerHTML = mine().map(({r})=>`<option value="${xe(r.username)}">`).join("");
     if(searchTerm.trim()) rows = rows.filter(({r})=> (r.username||"").toLowerCase().includes(searchTerm.trim().toLowerCase()));
     const table = document.createElement("div"); table.className="table-wrap";
     const t = document.createElement("table"); t.className="data"; table.appendChild(t);
@@ -15481,7 +15510,7 @@ function renderMyStudentsWindow(view, role){
     rows.forEach(({r,i}, serial)=>{
       const tr=document.createElement("tr");
       tr.innerHTML=`<td>${serial+1}</td><td class="c-user"></td>
-        <td><select class="cs-grade"><option value="">—</option>${gradeOptions.map(g=>`<option value="${g}" ${r.grade===g?"selected":""}>${g}</option>`).join("")}</select></td>
+        <td><select class="cs-grade"><option value="">—</option>${gradeOptions.map(g=>`<option value="${xe(g)}" ${r.grade===g?"selected":""}>${xe(g)}</option>`).join("")}</select></td>
         <td><select class="cs-class"><option value="">—</option>${classOptions.map(c=>`<option value="${c}" ${String(r.cls)===c?"selected":""}>${c}</option>`).join("")}${isBroadRole ? '<option value="__new__">+ إضافة فصل جديد</option>' : ""}</select></td>
         <td class="c-pass"></td>
         <td><button class="chip-btn ${r.active?'accent':''}" style="padding:4px 10px;">${r.active?'✅ مفعّل':'⛔ تفعيل'}</button></td>
@@ -15737,7 +15766,7 @@ function drawTasksCreateTable(wrap, role){
       // مقصورة على مواد المرسِل نفسه إن كان معلمًا أو منسقًا
       const subjOpts = senderSubjectOptions();
       const subjSel = document.createElement("select"); subjSel.style.width="100%";
-      subjSel.innerHTML = `<option value="">—</option>` + subjOpts.map(sv=>`<option value="${sv}" ${t.subject===sv?"selected":""}>${sv}</option>`).join("")
+      subjSel.innerHTML = `<option value="">—</option>` + subjOpts.map(sv=>`<option value="${xe(sv)}" ${t.subject===sv?"selected":""}>${xe(sv)}</option>`).join("")
         + ((role!=="admin" && role!=="orgadmin") ? "" : `<option value="كل المواد" ${t.subject==="كل المواد"?"selected":""}>كل المواد</option>`);
       subjSel.addEventListener("change", ()=>{ t.subject = subjSel.value; saveDB(); });
       tr.querySelector(".tk-subject").appendChild(subjSel);
@@ -15884,7 +15913,7 @@ function drawTasksInboxTable(wrap, role){
     const rows = myInboxTasks();
     if(!rows.length){ alert("لا توجد تكليفات لحذفها."); return; }
     if(!confirm(`سيتم حذف ${rows.length} تكليفًا من صندوق واردك نهائيًا. هل أنت متأكد؟`)) return;
-    rows.forEach(({t})=>{ t.hiddenFor = t.hiddenFor || []; if(!t.hiddenFor.includes(user.username)) t.hiddenFor.push(user.username); });
+    rows.forEach(({t})=>{ t.hiddenFor = t.hiddenFor || []; if(!t.hiddenFor.includes(user.username)) t.hiddenFor.push(user.username); markOwn("tasks", t, "hiddenFor"); });
     saveDB(); draw();
   };
 
@@ -15894,7 +15923,7 @@ function drawTasksInboxTable(wrap, role){
     if(!rows.length){ tbody.innerHTML = `<tr><td colspan="${headers.length}" class="empty-note">لا توجد تكليفات واردة حاليًا</td></tr>`; return; }
     rows.forEach(({t,i})=>{
       const tr = document.createElement("tr");
-      tr.innerHTML = `<td>${t.title||"—"}</td><td>${t.senderRole ? roleName[t.senderRole]||t.senderRole : "—"}</td>
+      tr.innerHTML = `<td>${xe(t.title||"—")}</td><td>${t.senderRole ? roleName[t.senderRole]||t.senderRole : "—"}</td>
         <td>${t.senderName||"—"}</td><td>${subjectOfSender(t)}</td><td>${t.deliveryOrdinal||"—"}</td><td>${t.deliveryDay||"—"}</td><td class="tk-deliver"></td><td class="tk-exec"></td>`;
 
       // بند 16/27: زر "تم" للتسليم — يضيء عند الضغط ولا يمكن إطفاؤه مرة أخرى من المستقبِل
@@ -15904,7 +15933,7 @@ function drawTasksInboxTable(wrap, role){
       deliverBtn.textContent = t.delivered ? "✔ تم" : "تم";
       deliverBtn.disabled = !!t.delivered;
       deliverBtn.addEventListener("click", ()=>{
-        t.delivered = true; saveDB(); draw(); refreshTaskBell();
+        t.delivered = true; markOwn("tasks", t, "delivered"); saveDB(); draw(); refreshTaskBell();
       });
       deliverTd.appendChild(deliverBtn);
 
@@ -15915,7 +15944,7 @@ function drawTasksInboxTable(wrap, role){
       execBtn.textContent = t.executed ? "✔ تم" : "تم";
       execBtn.disabled = !!t.executed;
       execBtn.addEventListener("click", ()=>{
-        t.executed = true; saveDB(); draw();
+        t.executed = true; markOwn("tasks", t, "executed"); saveDB(); draw();
       });
       execTd.appendChild(execBtn);
 
@@ -19893,7 +19922,7 @@ function msel(host, o){
     qa("[data-v]", panel).forEach(c=>c.addEventListener("change", ()=>{ c.checked ? o.sel.add(c.dataset.v) : o.sel.delete(c.dataset.v); sum(items); const all = q("[data-all]", panel); if(all) all.checked = o.sel.size===items.length; o.onChange && o.onChange(); }));
     sum(items);
   }
-  btn.addEventListener("click", e=>{ e.stopPropagation(); box.classList.toggle("open"); });
+  btn.addEventListener("click", e=>{ e.stopPropagation(); if(!box.classList.contains("open")) render(); box.classList.toggle("open"); });
   panel.addEventListener("click", e=>e.stopPropagation());
   const close = ()=>box.classList.remove("open");
   document.addEventListener("click", close);
@@ -19912,12 +19941,16 @@ LV.renderTeacher = async function(view, role){
     const all = (DB.students||[]).filter(s=>s && s.username);
     if(broad) return all;
     const r = meRec();
+    // معلم أُسندت له صفوف بلا فصول (كالمسجِّل ذاتيًا): تظهر له فصول صفوفه في الحصة
+    if(!(r.classes||[]).length){ const g = (r.grades||[]).map(normClassKey); return all.filter(s=>g.includes(normClassKey(s.grade))); }
     return all.filter(s=>{ try{ return studentBelongsToTeacher(s, r); }catch(e){ return false; } });
   };
   const S = { kind:"model", term:"", grade:"", cls:"", subject:"", contentId:null, rooms:0,
               gSel:new Set(), cSel:new Set(), sSel:new Set() };
   const uniq = a=>Array.from(new Set(a.filter(x=>x!=null && x!==""))).sort((x,y)=>String(x).localeCompare(String(y),"ar",{numeric:true}));
-  const cl = s=>String(s.cls==null?"":s.cls);
+  const cl = s=>normClassKey(s.cls);
+  // اسم الصف الموحَّد (كما في القائمة المعتمدة) حتى لو كُتب في سجل الطالب بصيغة مختلفة قليلًا
+  const gradeName = g=>{ const k = normClassKey(g); return ALL_GRADES.find(x=>normClassKey(x)===k) || String(g==null?"":g).trim(); };
 
   const allContent = ()=>{
     const gr = myGrades(), sb = mySubjects();
@@ -19957,9 +19990,9 @@ LV.renderTeacher = async function(view, role){
   /* ----- المحتوى ----- */
   function drawFilters(){
     $("lvsTerm").value = S.term;
-    const gs = uniq(allContent().map(m=>m.grade).concat(myGrades()));
+    const gs = uniq(allContent().map(m=>m.grade).concat(myGrades()).map(gradeName));
     $("lvsGrade").innerHTML = '<option value="">كل الصفوف</option>' + gs.map(g=>`<option ${g===S.grade?"selected":""}>${esc(g)}</option>`).join("");
-    const studs = myStudents().filter(s=>!S.grade || String(s.grade)===S.grade);
+    const studs = myStudents().filter(s=>!S.grade || gradeName(s.grade)===gradeName(S.grade));
     $("lvsCls").innerHTML = '<option value="">كل الفصول</option>' + uniq(studs.map(cl)).map(c=>`<option ${c===S.cls?"selected":""}>${esc(c)}</option>`).join("");
     const sb = mySubjects();
     const subs = sb.length ? sb : uniq(allContent().map(m=>m.subject));
@@ -19968,7 +20001,7 @@ LV.renderTeacher = async function(view, role){
     drawCards();
   }
   function filtered(){
-    return allContent().filter(m=>(!S.grade||m.grade===S.grade) && (!S.term||m.term===S.term) && (!S.subject||m.subject===S.subject))
+    return allContent().filter(m=>(!S.grade||gradeName(m.grade)===gradeName(S.grade)) && (!S.term||m.term===S.term) && (!S.subject||m.subject===S.subject))
       .sort((a,b)=>String(a.grade).localeCompare(String(b.grade),"ar")||(a.number||0)-(b.number||0));
   }
   function drawCards(){
@@ -19981,7 +20014,7 @@ LV.renderTeacher = async function(view, role){
     qa(".student-model-card", box).forEach(c=>c.addEventListener("click", ()=>{
       S.contentId = c.dataset.id;
       const m = allContent().find(x=>x.id===S.contentId);
-      if(m && m.grade){ S.gSel.clear(); S.gSel.add(m.grade); mG.refresh(); refreshAud(true); }
+      if(m && m.grade){ S.gSel.clear(); S.gSel.add(gradeName(m.grade)); mG.refresh(); refreshAud(true); }
       drawCards();
     }));
     const m = allContent().find(x=>x.id===S.contentId);
@@ -19990,12 +20023,16 @@ LV.renderTeacher = async function(view, role){
 
   /* ----- الجمهور: الصف ← الفصل ← الطالب ----- */
   const scoped = ()=>myStudents();
-  const gradeItems = ()=>uniq(myGrades().concat(scoped().map(s=>s.grade))).filter(g=>!myGrades().length || myGrades().includes(g)).map(g=>({v:g,t:g}));
-  const clsItems = ()=>uniq(scoped().filter(s=>S.gSel.has(String(s.grade))).map(cl)).map(c=>({v:c,t:"فصل "+c}));
-  const studItems = ()=>scoped().filter(s=>S.gSel.has(String(s.grade)) && S.cSel.has(cl(s)))
-      .sort((a,b)=>String(a.username).localeCompare(String(b.username),"ar")).map(s=>({v:s.username,t:s.username+(s.cls?"  ("+s.cls+")":"")}));
+  const gradeItems = ()=>{ const mine = myGrades().map(gradeName); return uniq(mine.concat(scoped().map(x=>gradeName(x.grade)))).filter(g=>!mine.length || mine.includes(g)).map(g=>({v:g,t:g})); };
+  const clsItems = ()=>uniq(scoped().filter(s=>S.gSel.has(gradeName(s.grade))).map(cl).concat(broad ? [] : (meRec().classes||[]).map(normClassKey))).map(c=>({v:c,t:"فصل "+c}));
+  const studItems = ()=>scoped().filter(s=>S.gSel.has(gradeName(s.grade)) && S.cSel.has(cl(s)))
+      .sort((a,b)=>String(a.username).localeCompare(String(b.username),"ar")).map(s=>({v:s.username,t:s.username+(cl(s)?"  ("+cl(s)+")":"")}));
   let mG, mC, mS;
-  function info(){ $("lvsAudInfo").textContent = "عدد الطلاب المستهدفين: " + S.sSel.size; }
+  function info(){ const r = meRec();
+    let why = "";
+    if(!broad && !(r.grades||[]).length) why = " — لم تُسند لك صفوف بعد؛ اطلب من مدير المؤسسة إسنادها في «بيانات المعلمين».";
+    else if(!myStudents().length) why = " — لا يوجد طلاب مطابقون لصفوفك وفصولك؛ راجع صف وفصل كل طالب في «بيانات الطلاب».";
+    $("lvsAudInfo").textContent = "عدد الطلاب المستهدفين: " + S.sSel.size + why; }
   function refreshAud(fromGrade){
     if(fromGrade){ mC.refresh(); }
     mS.refresh(); info();
@@ -20020,9 +20057,20 @@ LV.renderTeacher = async function(view, role){
     ov.querySelector("#lvsRoomsOff").addEventListener("click", ()=>{ S.rooms = 0; $("lvsRoomsInfo").textContent = ""; close(); });
   });
   $("lvsTerm").addEventListener("change", e=>{ S.term = e.target.value; drawCards(); });
-  $("lvsGrade").addEventListener("change", e=>{ S.grade = e.target.value; S.cls = ""; drawFilters(); });
-  $("lvsCls").addEventListener("change", e=>{ S.cls = e.target.value; // الفصل هنا يختصر تحديد الجمهور: يحدّد هذا الفصل فقط في قائمة الجمهور
-    if(S.cls){ if(S.grade){ S.gSel.clear(); S.gSel.add(S.grade); mG.refresh(); mC.refresh(); } S.cSel.clear(); S.cSel.add(S.cls); mC.refresh(); mS.refresh(); info(); } });
+  // اختيار الصف/الفصل في الأعلى ينعكس على «تحديد الجمهور» فتظهر الفصول وأسماء الطلاب مباشرة
+  function syncAudience(){
+    S.gSel.clear(); if(S.grade) S.gSel.add(gradeName(S.grade));
+    mG.refresh(); mC.refresh();
+    if(S.cls){ S.cSel.clear(); S.cSel.add(S.cls); }
+    else clsItems().forEach(x=>S.cSel.add(x.v));
+    mC.refresh(); mS.refresh();
+    studItems().forEach(x=>S.sSel.add(x.v));
+    mS.refresh(); info();
+  }
+  $("lvsGrade").addEventListener("change", e=>{ S.grade = e.target.value; S.cls = ""; drawFilters(); syncAudience(); });
+  $("lvsCls").addEventListener("change", e=>{ S.cls = e.target.value;
+    if(S.cls && !S.grade){ const g = uniq(myStudents().filter(x=>cl(x)===S.cls).map(x=>gradeName(x.grade))); if(g.length===1){ S.grade = g[0]; drawFilters(); } }
+    syncAudience(); });
   $("lvsSubject").addEventListener("change", e=>{ S.subject = e.target.value; drawCards(); });
   $("lvsKind").addEventListener("change", e=>{ S.kind = e.target.value; S.contentId = null; drawFilters(); });
 
