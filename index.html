@@ -2122,6 +2122,7 @@ const Backend = {
   },
   uploadImage(file){ const fd = new FormData(); fd.append("file", file, file.name || "image"); return this.call("POST", "/api/media?inline=1", fd); },
   updateMe(patch){ return this.call("PATCH", "/api/me", patch); },
+  startExam(modelId){ return this.call("POST", "/api/exam/start", { modelId }); },
   submitExam(modelId, answers){ return this.call("POST", "/api/exam/submit", { modelId, answers }); },
   staffUserData(){ return this.call("GET", "/api/staff/userdata"); },
   syncScopes(orgId, overwrite){ return this.call("POST", "/api/org/" + encodeURIComponent(orgId) + "/scopes/backfill" + (overwrite ? "?overwrite=1" : "")); },
@@ -3442,8 +3443,9 @@ async function readiness(){
     (await cloudLiveHashes()).forEach(h=>live.add(h));
     const stale = Object.entries(s.val()).filter(([uid,v])=>v && v.u && !live.has(v.u)
       && (session.role==="admin" || v.orgId===session.orgId));
-    if(!dry){ for(const [uid] of stale){ try{ await firebaseDB.ref("roles/"+uid).remove(); }catch(e){} } }
-    return { removed:stale.length };
+    let failed = 0;
+    if(!dry){ for(const [uid] of stale){ try{ await firebaseDB.ref("roles/"+uid).remove(); }catch(e){ failed++; console.error(e); } } }
+    return { removed:stale.length - failed, failed };
   }
   async function render(ov){
     const body = ov.querySelector("#spBody"); let html = "", pend = {};
@@ -3756,7 +3758,7 @@ try{ Audit.log("bulk_password_reset", "bulk"); }catch(e){}
         const d = await cleanup(true);
         if(!d.removed){ out.textContent = "لا توجد صلاحيات لحسابات محذوفة."; return; }
         if(!confirm("سيُلغى وصول "+d.removed+" حسابًا لم يعد موجودًا في المنصة. متابعة؟")) return;
-        const r = await cleanup(false); out.textContent = "تم إلغاء "+r.removed+" صلاحية.";
+        const r = await cleanup(false); out.textContent = "تم إلغاء "+r.removed+" صلاحية." + (r.failed ? " وتعذّر إلغاء "+r.failed+"." : "");
       }catch(e){ out.textContent = "تعذّر التنظيف: "+(e.code||e.message); }
     });
   }
@@ -12733,7 +12735,7 @@ let __rcQ = null;
       startTime = Date.now();
       try{ localStorage.setItem(timerKey, String(startTime)); }catch(e){}
     }
-    const endTime = startTime + model.testDuration*60000;
+    let endTime = startTime + model.testDuration*60000;
     // بند: نطلق حاجز "انتهى الوقت" مع عدّاده التنازلي عند بلوغ آخر 30 ثانية بالضبط (وليس قبلها
     // بدقيقة كاملة)، كي يبدأ الرقم بالتناقص فور ظهور الرسالة مباشرة دون أي توقف أو تجمّد.
     let warned5 = false, warned30 = false, autoSubmitted = false;
@@ -12767,6 +12769,23 @@ let __rcQ = null;
     }
     tick();
     testTimerInterval = setInterval(tick, 1000);
+    /* وقت البدء المعتمد من الخادم: يمنع تجديد المدة بتغيير الجهاز أو مسح بيانات المتصفح */
+    if(SERVER_EXAM && Backend.on() && session.role==="student" && !session.user.preview && !view.__onScore){
+      const myTimer = testTimerInterval;
+      Backend.startExam(model.id).then(r=>{
+        if(!r || !r.timed || testTimerInterval !== myTimer) return;
+        const local = Date.now() - (r.now - r.startedAt);
+        if(local >= startTime) return;
+        startTime = local; endTime = local + model.testDuration*60000;
+        try{ localStorage.setItem(timerKey, String(local)); }catch(e){}
+        if(Date.now() >= endTime){      /* انتهت المدة على جهاز آخر: لا نرسل ورقة فارغة تلقائيًا */
+          clearInterval(myTimer); testTimerInterval = null; removeTestTimeUpOverlay();
+          document.getElementById("solveSubmit").style.display = "none";
+          const m = document.getElementById("solveMsg"); m.className = "msg show err"; m.textContent = "انتهت مدة الاختبار المحددة لك من المعلم.";
+          if(timerBox) timerBox.innerHTML = "";
+        }
+      }).catch(e=>console.error(e));
+    }
   }
 
   // تعزيز إيجابي («كفو 👍») عند الإجابة الصحيحة، وإظهار تلميح المعلم عند الإجابة الخاطئة — في النماذج التعليمية فقط لا الاختبارات
@@ -19223,7 +19242,7 @@ function chatPaint(rid){
 function roomsStudentInit(){
   const bar = q(".lv-bar", ST.ov);
   if(bar && !q("#lvRoomBadge", ST.ov)){ const b = document.createElement("span"); b.className = "lv-badge ok"; b.id = "lvRoomBadge"; b.style.display = "none"; bar.insertBefore(b, q("#lvLeave", ST.ov)); }
-  window.__lvGroupScore = function(res){ if(ST && ST.myRoom){ rmBase().child(ST.myRoom+"/res").set({ s:res.score, t:res.total, by:ST.name, at:TS() }).catch(()=>{}); } };
+  window.__lvGroupScore = function(res){ if(ST && ST.myRoom){ rmBase().child(ST.myRoom+"/res").set({ s:res.score, t:res.total, by:ST.name, at:TS() }).catch(e=>{ console.error(e); tnToast("لم تُرسل درجة المجموعة، تحقق من الاتصال ثم أرسل مرة أخرى.", "err"); }); } };
 }
 function studentRoomUi(){
   const badge = q("#lvRoomBadge", ST.ov), rid = ST.myRoom;
@@ -19701,7 +19720,7 @@ function dictStudent(dc){
     $("lsStatus").textContent = !text.trim() ? "لم تكتب شيئًا" : (okk ? "✔ إجابة صحيحة" : "✘ إجابة غير صحيحة"); $("lsStatus").style.color = okk ? "#1e8e4e" : "var(--danger)";
     ov.__ok = okk;
     locked = true; clearTimeout(sendT);
-    try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq, dok:okk }); }catch(e){}     // يُرسَل النص النهائي دائمًا (كان يُهمَل عند أمر المعلم فيراه المعلم ناقصًا)
+    try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq, dok:okk }).catch(e=>{ console.error(e); tnToast("لم تصل إجابتك إلى المعلم، أخبره بذلك.", "err"); }); }catch(e){ console.error(e); }     // يُرسَل النص النهائي دائمًا (كان يُهمَل عند أمر المعلم فيراه المعلم ناقصًا)
     showAnswer();
   }
   /* الكلمة الصحيحة: للطالب المخطئ فقط (لا تظهر أبدًا لمن أجاب صحيحًا)، وتملأ مساحتها بخط كبير */
@@ -19748,7 +19767,7 @@ function dictStudent(dc){
   try{ new ResizeObserver(fit).observe(panel); }catch(e){ window.addEventListener("resize", fit); } requestAnimationFrame(fit);
   ov.__update = function(d){
     dc = d; ov.__seq = d.seq;
-    if(d.endsAt && !tick){ tick = setInterval(()=>{ const left = Math.ceil((dc.endsAt - now())/1000); $("lsLeft").textContent = fmt(Math.max(0,left)); $("lsLeft").classList.toggle("low", left<=10); if(left<=0 && !locked){ locked = true; try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq }); }catch(e){} } }, 250); }
+    if(d.endsAt && !tick){ tick = setInterval(()=>{ const left = Math.ceil((dc.endsAt - now())/1000); $("lsLeft").textContent = fmt(Math.max(0,left)); $("lsLeft").classList.toggle("low", left<=10); if(left<=0 && !locked){ locked = true; try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq }).catch(e=>{ console.error(e); tnToast("لم تصل إجابتك إلى المعلم، أخبره بذلك.", "err"); }); }catch(e){ console.error(e); } } }, 250); }
     if(!d.endsAt && tick){ clearInterval(tick); tick = null; }
     if(d.locked){ locked = true; ov.classList.add("sab-timeup"); }
     if(d.checked && !ov.__checked){ ov.__checked = true; check(); }
