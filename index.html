@@ -2155,9 +2155,39 @@ const Backend = {
 /* أعلام المراحل (كلها مغلقة افتراضيًا؛ لا يتغير شيء حتى تفعّلها بعد التجربة على بيئة تجريبية):
    SERVER_EXAM: تصحيح الاختبار على الخادم (يتطلب BACKEND_URL)   |   STAFF_API: المعلم/المنسق يقرأ بياناته من الخادم المقيَّد بإسناده
    AI_DIRECT: زر «توليد مباشر» في نافذة الإنشاء بـ Ai عبر الخادم (المفتاح لا يصل المتصفح أبدًا) */
-const SERVER_EXAM = false, STAFF_API = true, AI_DIRECT = true;
+const SERVER_EXAM = true, STAFF_API = false,   /* المعلم/المنسق يقرأ من Firebase مباشرة: الخادم كان قد يعيد قائمة طلاب فارغة */
+       AI_DIRECT = true;
 /* SPLIT_ORG_READ: الطالب/ولي الأمر يقرآن أبناءً محددة من فرع المؤسسة (لا المراسلات ولا قوائم المعلمين). لا تُفعَّل إلا قبل نشر القواعد_المرحلة3 */
 const SPLIT_ORG_READ = false;
+/* حلول تعذّر إرسالها إلى الخادم (نوم الخادم أو انقطاع الشبكة): تُحفظ على الجهاز ويُعاد إرسالها تلقائيًا */
+const ExamQueue = {
+  busy:false,
+  key(modelId){ return "examPending|" + session.user.username + "|" + modelId; },
+  has(modelId){ try{ return !!localStorage.getItem(this.key(modelId)); }catch(e){ return false; } },
+  save(modelId, wire){ try{ localStorage.setItem(this.key(modelId), JSON.stringify(wire)); return true; }catch(e){ console.error(e); return false; } },
+  retryable(e){ const s = e && e.status; return !s || s === 401 || s === 429 || s >= 500; },
+  async flush(){
+    if(this.busy || typeof session === "undefined" || !session || session.role !== "student" || session.user.preview) return;
+    this.busy = true;
+    try{
+      const prefix = this.key("");
+      for(const k of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
+        try{
+          const res = (await Backend.submitExam(k.slice(prefix.length), JSON.parse(localStorage.getItem(k)))).result;
+          localStorage.removeItem(k);
+          const old = DB.results.find(r=>r.studentUsername===res.studentUsername && r.modelId===res.modelId);
+          if(old) Object.assign(old, res); else DB.results.push(res);
+          saveDB(); tnToast("وصل حلك المحفوظ. درجتك: " + res.score + " من " + res.total);
+        }catch(e){
+          if(e && e.status === 409) localStorage.removeItem(k);      /* سبق استلامه */
+          else if(!this.retryable(e)) tnToast("تعذّر قبول حلك المحفوظ: " + e.message + " — أبلغ معلمك.", "err");
+        }
+      }
+    }catch(e){ console.error(e); }
+    finally{ this.busy = false; }
+  }
+};
+if(SERVER_EXAM){ setInterval(()=>ExamQueue.flush(), 30000); window.addEventListener("online", ()=>ExamQueue.flush()); }
 /* تحويل إجابات الطالب (Set/Map) إلى JSON بسيط للخادم */
 function examWire(model, answers){ return model.data.map((q, i)=>{ const a = answers[i]; return a instanceof Set ? Array.from(a) : (a instanceof Map ? Array.from(a.entries()) : (a === undefined ? null : a)); }); }
 try{
@@ -12398,7 +12428,15 @@ function renderSolveView(view, model, forceRetry, justSubmitted){
     renderStudentModelsList(view,"all");
   });
   const area = document.getElementById("solveArea");
-  const already = !forceRetry && DB.results.find(r=>r.studentUsername===session.user.username && r.modelId===model.id);
+  if(SERVER_EXAM && session.role==="student" && !session.user.preview && !view.__onScore){
+  Backend.warm();
+  if(ExamQueue.has(model.id)){
+    document.getElementById("solveSubmit").style.display = "none";
+    const __m = document.getElementById("solveMsg"); __m.className = "msg show"; __m.textContent = "حلك محفوظ على هذا الجهاز وبانتظار الإرسال.";
+    ExamQueue.flush(); return;
+  }
+}
+const already = !forceRetry && DB.results.find(r=>r.studentUsername===session.user.username && r.modelId===model.id);
   // بند: منع دخول/متابعة الاختبار محدد المدة إن كانت مدته قد انتهت فعليًا بالفعل (مثلًا طالب
   // بدأ الاختبار ثم سجّل خروجًا قبل الإرسال، وعاد بعد انتهاء الوقت المحدد له من المعلم)
   if(!already && !forceRetry && model.testMode && model.testDuration){
@@ -13440,10 +13478,21 @@ let __rcQ = null;
       }, 0), date:new Date().toLocaleDateString("ar-EG"), details, pendingEssays
     };
     /* تصحيح الخادم: الدرجة والتفاصيل تأتي من الخادم ولا يوثَق بما حُسب محليًا */
-    if(SERVER_EXAM && Backend.on()){
+    if(SERVER_EXAM && Backend.on() && !session.user.preview){
       const __b = document.getElementById("solveSubmit"); if(__b) __b.disabled = true;
-      try{ const __srv = await Backend.submitExam(model.id, examWire(model, answers)); Object.assign(newResult, __srv.result); }
-      catch(e){ if(__b) __b.disabled = false; msgEl.className = "msg show err"; msgEl.textContent = "تعذّر إرسال الحل إلى الخادم: " + ((e && e.message) || "") + " — حاول مرة أخرى."; return; }
+      const __wire = examWire(model, answers);
+      msgEl.className = "msg show"; msgEl.textContent = "جارٍ إرسال الحل… قد يستغرق دقيقة.";
+      try{ const __srv = await Backend.submitExam(model.id, __wire); Object.assign(newResult, __srv.result); }
+      catch(e){
+        msgEl.className = "msg show err";
+        if(ExamQueue.retryable(e) && ExamQueue.save(model.id, __wire)){
+          msgEl.textContent = "لم يصل حلك بعد، وقد حُفظ على هذا الجهاز وسيُعاد إرساله تلقائيًا. أبقِ الصفحة مفتوحة، أو ادخل لاحقًا من الجهاز نفسه.";
+        } else {
+          if(__b) __b.disabled = false;
+          msgEl.textContent = "تعذّر إرسال الحل: " + ((e && e.message) || "");
+        }
+        return;
+      }
     }
     if(existing){ Object.assign(existing, newResult); }
     else { DB.results.push(newResult); }
@@ -20033,6 +20082,7 @@ LV.renderTeacher = async function(view, role){
     let why = "";
     if(!broad && !(r.grades||[]).length) why = " — لم تُسند لك صفوف بعد؛ اطلب من مدير المؤسسة إسنادها في «بيانات المعلمين».";
     else if(!myStudents().length) why = " — لا يوجد طلاب مطابقون لصفوفك وفصولك؛ راجع صف وفصل كل طالب في «بيانات الطلاب».";
+    if(!why && !S.sSel.size) why = " — الطلاب المحمَّلون: " + (DB.students||[]).length + "، المطابقون لإسنادك: " + myStudents().length + "، المطابقون للصف والفصل: " + studItems().length;
     $("lvsAudInfo").textContent = "عدد الطلاب المستهدفين: " + S.sSel.size + why; }
   function refreshAud(fromGrade){
     if(fromGrade){ mC.refresh(); }
