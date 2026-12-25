@@ -2180,7 +2180,10 @@ const ExamQueue = {
           saveDB(); tnToast("وصل حلك المحفوظ. درجتك: " + res.score + " من " + res.total);
         }catch(e){
           if(e && e.status === 409) localStorage.removeItem(k);      /* سبق استلامه */
-          else if(!this.retryable(e)) tnToast("تعذّر قبول حلك المحفوظ: " + e.message + " — أبلغ معلمك.", "err");
+          else if(!this.retryable(e)){             /* رفض نهائي: يُنقل جانبًا (لا يُحذف) كي لا يبقى النموذج مقفلًا على الطالب */
+            try{ localStorage.setItem("examRejected|" + k.slice("examPending|".length), localStorage.getItem(k)); localStorage.removeItem(k); }catch(x){ console.error(x); }
+            tnToast("تعذّر قبول حلك المحفوظ: " + e.message + " — أبلغ معلمك.", "err");
+          }
         }
       }
     }catch(e){ console.error(e); }
