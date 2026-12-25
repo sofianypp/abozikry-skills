@@ -18176,6 +18176,10 @@ function watchMics(){
   });
 }
 /* محتوى حالة القراءة يصل من مشارك آخر: يُعاد بناؤه من وسوم وخصائص مسموحة فقط (منع XSS) */
+/* فشل كتابة في الحصة المباشرة: يُسجَّل ويظهر للمستخدم مرة كل 8 ثوانٍ */
+function lvFail(what){
+  return e=>{ console.error(what, e); const now = Date.now(); if(now - (lvFail.at||0) < 8000) return; lvFail.at = now; tnToast("لم يُحفظ: " + what + ". تحقق من الاتصال ثم أعد المحاولة.", "err"); };
+}
 function safeMicContent(html){
   const src = new DOMParser().parseFromString(String(html||""), "text/html").body;
   const copy = (from, to)=>{
@@ -18650,7 +18654,7 @@ function rankTable(){
 }
 function publishRanks(){
   if(!ST || !ST.teacher) return; clearTimeout(ST.rkT); const S0 = ST;
-  ST.rkT = setTimeout(()=>{ if(ST!==S0) return; try{ ST.ref.child("dr").set(rankTable()); }catch(e){} }, 500);
+  ST.rkT = setTimeout(()=>{ if(ST!==S0) return; try{ ST.ref.child("dr").set(rankTable()).catch(lvFail("الترتيب")); }catch(e){ lvFail("الترتيب")(e); } }, 500);
 }
 function nameOfKey(k){ const p = partList().find(x=>x.k===k); if(p) return p.n; const r = rosterList().find(x=>pkey(x.n)===k); return r ? r.n : ""; }
 /* تعديل الدرجات يدويًا (لطلاب فاتتهم درجات بسبب مشكلة دخول): نخزّن «فرق» عن الدرجة المحسوبة لكل طالب */
@@ -18676,7 +18680,7 @@ function editGrades(){
       const cnt = (()=>{ const d = ST.dsc||{}; let n = 0; Object.keys(d).forEach(x=>{ if(d[x] && d[x][k]) n++; }); return n; })();
       const diff = nv - cnt; if(diff) ST.dadj[k] = diff; else delete ST.dadj[k];
     });
-    try{ ST.ref.child("dadj").set(Object.keys(ST.dadj).length ? ST.dadj : null); }catch(e){}
+    try{ ST.ref.child("dadj").set(Object.keys(ST.dadj).length ? ST.dadj : null).catch(lvFail("تعديل الدرجة")); }catch(e){ lvFail("تعديل الدرجة")(e); }
     publishRanks(); try{ drawSide(); }catch(e){} if(ST.dictRedraw) try{ ST.dictRedraw(); }catch(e){}
     toast("تم حفظ الدرجات"); m.remove();
   });
@@ -19089,7 +19093,7 @@ function autoAssignNew(){
     let best = rl[0]; rl.forEach(r=>{ if(cnt[r] < cnt[best]) best = r; });
     cnt[best]++; add[p.uh] = best;
   });
-  if(Object.keys(add).length){ try{ ST.ref.child("ra").update(add); }catch(e){} }
+  if(Object.keys(add).length){ try{ ST.ref.child("ra").update(add).catch(lvFail("توزيع الغرف")); }catch(e){ lvFail("توزيع الغرف")(e); } }
 }
 function splitRandom(n){
   n = Math.max(1, Math.min(30, Math.round(Number(n)) || ROOM_N_DEFAULT));
@@ -19601,7 +19605,7 @@ function dictTeacher(q0, noCheck, list, startIdx){
     results = {}; st.forEach(p=>{ results[p.k] = (p.ds === seq && (p.dt||"").trim()) ? (ok(p) ? "ok" : "bad") : "bad"; });
     ST.dsc = ST.dsc || {}; const m = ST.dsc[idx] = ST.dsc[idx] || {};
     Object.keys(results).forEach(k=>{ if(results[k]==="ok") m[k] = true; else delete m[k]; });
-    if(JSON.stringify(results) !== prev){ try{ ST.ref.child("dsc/"+idx).set(Object.keys(m).length ? m : null); }catch(e){} publishRanks(); }
+    if(JSON.stringify(results) !== prev){ try{ ST.ref.child("dsc/"+idx).set(Object.keys(m).length ? m : null).catch(lvFail("تصحيح الإملاء")); }catch(e){ lvFail("تصحيح الإملاء")(e); } publishRanks(); }
   }
   function draw(){
     const st = students(), n = countVal(), box = $("ldGrid");
@@ -19661,7 +19665,7 @@ function dictTeacher(q0, noCheck, list, startIdx){
   const unsub = ()=>{ try{ ST.ref.child("p").off("value", pcb); }catch(e){} if(ST) ST.dictRedraw = null; };
   const pcb = ST.ref.child("p").on("value", ()=>{ if(checked) judge(); draw(); });
   ST.ref.child("dsc").get().then(v=>{ const d = v.val(); if(d && !ST.dsc){ ST.dsc = {}; Object.keys(d).forEach(i=>ST.dsc[i] = d[i]); draw(); } }).catch(()=>{});
-  function close(){ clearInterval(tTimer); if(audio){ try{ audio.pause(); }catch(e){} } unsub(); try{ ST.ref.child("dc").set({ on:false, seq, ts:TS() }); }catch(e){} ov.remove(); }
+  function close(){ clearInterval(tTimer); if(audio){ try{ audio.pause(); }catch(e){} } unsub(); try{ ST.ref.child("dc").set({ on:false, seq, ts:TS() }).catch(lvFail("إنهاء الإملاء")); }catch(e){ lvFail("إنهاء الإملاء")(e); } ov.remove(); }
   ov.__sabClose = close; ST.dictRedraw = draw; publishRanks();
   $("ldStart").addEventListener("click", startTimer);
   $("ldReset").addEventListener("click", ()=>{ clearInterval(tTimer); tTimer = null; $("ldStart").textContent = "▶ ابدأ"; $("ldLeft").textContent = fmt(Math.round(Number($("ldSec").value)||60)); ov.classList.remove("sab-timeup"); locked = false; checked = false; results = {}; hideAns(); publish({ endsAt:0 }); draw(); });
@@ -19715,7 +19719,7 @@ function dictStudent(dc){
   if(w && w.audioUrl){ audio = new Audio(w.audioUrl); $("lsAudio").innerHTML = '<button type="button" class="chip-btn accent" id="lsPlay">▶ تشغيل</button><button type="button" class="chip-btn" id="lsRestart">⟲ إعادة</button>'; $("lsPlay").addEventListener("click", ()=>{ if(audio.paused) audio.play(); else audio.pause(); }); $("lsRestart").addEventListener("click", ()=>{ try{ audio.currentTime = 0; audio.play(); }catch(e){} });
     if(dc.ap){ try{ const pr = audio.play(); if(pr && pr.catch) pr.catch(()=>{}); }catch(e){} }   /* تشغيل تلقائي عند الانتقال لكلمة جديدة؛ إن منعه المتصفح فزر «▶ تشغيل» متاح */ }
   function paint(){ const t = $("lsText"); t.textContent = text; }
-  function push(){ clearTimeout(sendT); sendT = setTimeout(()=>{ try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq }); }catch(e){} }, 200); }
+  function push(){ clearTimeout(sendT); sendT = setTimeout(()=>{ try{ ST.ref.child("p/"+ST.key).update({ dt:text, ds:dc.seq }).catch(lvFail("كتابتك")); }catch(e){ lvFail("كتابتك")(e); } }, 200); }
   function add(ch){ if(locked) return; text += ch; paint(); push(); }
   function back(){ if(locked) return; text = Array.from(text).slice(0,-1).join(""); paint(); push(); }
   function check(){
