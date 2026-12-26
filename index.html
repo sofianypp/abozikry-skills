@@ -7186,7 +7186,7 @@ function renderFormsWindow(view, role, bankMode){
             <button class="small-btn" id="wsTemplate">⬇ القالب</button>
             <button class="small-btn" id="wsImport">📥 استيراد</button>
             <button class="small-btn" id="wsDup" title="كشف الأسئلة المكررة داخل هذا النموذج دون النظر للخيارات">🔍 المكرر</button>
-            ${bankMode ? "" : '<button class="small-btn" id="wsTestMode">إلى اختبار</button><button class="small-btn" id="wsShowAns" type="button">الإجابات للطالب: مسموحة</button><button class="small-btn" id="wsRetry" type="button" style="display:none;">إعادة الحل: مفعّلة</button>'}
+            ${bankMode ? "" : '<button class="small-btn" id="wsTestMode">إلى اختبار</button><button class="small-btn" id="wsShowAns" type="button">الإجابات للطالب: مسموحة</button><button class="small-btn" id="wsRetry" type="button" style="display:none;">إعادة الحل: معطلة</button>'}
             <button class="small-btn" id="wsSave">💾 حفظ</button>
           </div>
         </div>
@@ -7678,14 +7678,14 @@ function renderFormsWindow(view, role, bankMode){
   function updateRetryBtn(){
     const b = document.getElementById("wsRetry");
     if(!b) return;
-    const on = !(activeModel && activeModel.allowRetry === false);
+    const on = !!(activeModel && activeModel.allowRetry === true);
     b.style.display = activeModel && activeModel.kind === "test" ? "" : "none";
     b.textContent = on ? "إعادة الحل: مفعّلة" : "إعادة الحل: معطلة";
     b.setAttribute("aria-pressed", String(on));
   }
   if(document.getElementById("wsRetry")) document.getElementById("wsRetry").addEventListener("click", ()=>{
     if(!activeModel) return;
-    const on = activeModel.allowRetry === false;
+    const on = activeModel.allowRetry !== true;
     const group = activeModel.linkedGroup ? DB[MKEY].filter(m=>m.linkedGroup===activeModel.linkedGroup) : [];
     [activeModel, ...group].forEach(m=>{ m.allowRetry = on; m.updatedAt = Date.now(); });
     saveDB();
@@ -12773,7 +12773,7 @@ let __rcQ = null;
       : `سبق أن حللت هذا النموذج — درجتك: ${already.score} من ${already.total}.${pendingNote} <button class="chip-btn" id="solveRetryBtn" style="margin-right:10px;">إعادة الحل</button>`;
     const retryBtn = document.getElementById("solveRetryBtn");
     /* الاختبار الذي عطّل المعلم إعادته: يُزال الزر. النماذج التدريبية تبقى قابلة للإعادة */
-    if(model.testMode && model.allowRetry === false) retryBtn.remove();
+    if(model.testMode && model.allowRetry !== true) retryBtn.remove();
     else retryBtn.addEventListener("click", ()=>renderSolveView(view, model, true));
     if(model.showAnswers !== false && !view.__onScore) document.getElementById("solveMsg").after(answerKeyPanel(model));
   }
