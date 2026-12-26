@@ -7186,7 +7186,7 @@ function renderFormsWindow(view, role, bankMode){
             <button class="small-btn" id="wsTemplate">⬇ القالب</button>
             <button class="small-btn" id="wsImport">📥 استيراد</button>
             <button class="small-btn" id="wsDup" title="كشف الأسئلة المكررة داخل هذا النموذج دون النظر للخيارات">🔍 المكرر</button>
-            ${bankMode ? "" : '<button class="small-btn" id="wsTestMode">إلى اختبار</button>'}
+            ${bankMode ? "" : '<button class="small-btn" id="wsTestMode">إلى اختبار</button><button class="small-btn" id="wsShowAns" type="button">الإجابات للطالب: مسموحة</button><button class="small-btn" id="wsRetry" type="button" style="display:none;">إعادة الحل: مفعّلة</button>'}
             <button class="small-btn" id="wsSave">💾 حفظ</button>
           </div>
         </div>
@@ -7660,7 +7660,40 @@ function renderFormsWindow(view, role, bankMode){
     if(term&&grade&&subject) showAllModelsIcons(term, grade, subject, lastAllModelsMode);
   });
 
+  function updateShowAnswersBtn(){
+    const b = document.getElementById("wsShowAns");
+    if(!b) return;
+    const on = !(activeModel && activeModel.showAnswers === false);
+    b.textContent = on ? "الإجابات للطالب: مسموحة" : "الإجابات للطالب: معطلة";
+    b.setAttribute("aria-pressed", String(on));
+  }
+  if(document.getElementById("wsShowAns")) document.getElementById("wsShowAns").addEventListener("click", ()=>{
+    if(!activeModel) return;
+    const on = activeModel.showAnswers === false;   /* المعطلة تصير مسموحة والعكس */
+    const group = activeModel.linkedGroup ? DB[MKEY].filter(m=>m.linkedGroup===activeModel.linkedGroup) : [];
+    [activeModel, ...group].forEach(m=>{ m.showAnswers = on; m.updatedAt = Date.now(); });
+    saveDB();
+    updateShowAnswersBtn();
+  });
+  function updateRetryBtn(){
+    const b = document.getElementById("wsRetry");
+    if(!b) return;
+    const on = !(activeModel && activeModel.allowRetry === false);
+    b.style.display = activeModel && activeModel.kind === "test" ? "" : "none";
+    b.textContent = on ? "إعادة الحل: مفعّلة" : "إعادة الحل: معطلة";
+    b.setAttribute("aria-pressed", String(on));
+  }
+  if(document.getElementById("wsRetry")) document.getElementById("wsRetry").addEventListener("click", ()=>{
+    if(!activeModel) return;
+    const on = activeModel.allowRetry === false;
+    const group = activeModel.linkedGroup ? DB[MKEY].filter(m=>m.linkedGroup===activeModel.linkedGroup) : [];
+    [activeModel, ...group].forEach(m=>{ m.allowRetry = on; m.updatedAt = Date.now(); });
+    saveDB();
+    updateRetryBtn();
+  });
   function updateTestModeBtn(){
+    updateShowAnswersBtn();
+    updateRetryBtn();
     const btn = document.getElementById("wsTestMode");
     if(!btn) return;
     const isTest = !!(activeModel && activeModel.kind==="test");
@@ -7767,7 +7800,7 @@ function renderFormsWindow(view, role, bankMode){
       DB[MKEY].filter(m=>m.linkedGroup===activeModel.linkedGroup && m.id!==activeModel.id).forEach(sib=>{
         sib.blocks = []; // عناصر DOM لا تُنسخ (كانت تُنتج نسخة شبحية فارغة)؛ تُبنى من data عند الفتح
         sib.data = JSON.parse(JSON.stringify(activeModel.data||[]));
-        sib.kind = activeModel.kind; sib.testMode = activeModel.testMode; sib.testDuration = activeModel.testDuration;
+        sib.kind = activeModel.kind; sib.testMode = activeModel.testMode; sib.testDuration = activeModel.testDuration; sib.showAnswers = activeModel.showAnswers; sib.allowRetry = activeModel.allowRetry;
         sib.scheduledAt = activeModel.scheduledAt; sib.updatedAt = Date.now();
       });
     }
@@ -12400,6 +12433,38 @@ function rcShowPassage(p){
   ov.querySelector("button").addEventListener("click", ()=>ov.remove());
   document.body.appendChild(ov);
 }
+/* مفتاح الإجابة للطالب بعد التسليم (ما لم يعطّله المعلم). كل النصوص تُدرج بـ textContent */
+function answerKeyRows(data){
+  const plain = v => { const t = String(v==null ? "" : v); return t.includes("<") ? new DOMParser().parseFromString(t, "text/html").body.textContent : t; };
+  const rows = [];
+  (data||[]).forEach(q=>{
+    if(!q) return;
+    const add = (ask, ans) => rows.push([plain(ask), plain(ans)]);
+    if(q.type==="mcq") add(q.question, (q.options||[])[q.correct]);
+    else if(q.type==="tf") add(q.statement, String(q.correct)==="true" ? "صواب" : "خطأ");
+    else if(q.type==="spellchoice") add("الكلمات الصحيحة إملائيًا", [...(q.correct||[])].map(i=>q.options[i]).join("، "));
+    else if(q.type==="spellaudio") add("الإملاء السماعي", q.answer);
+    else if(q.type==="reorder") add("الترتيب الصحيح", (q.correctOrder||[]).join("، "));
+    else if(q.type==="match") (q.pairs||[]).forEach(p=>add(p.right, p.left));
+    else if(q.type==="classify") (q.items||[]).forEach(it=>add(it.text, (q.columns||[])[it.col]));
+    else if(q.type==="grammarreq") add(q.question, (q.correctWords||[]).join(q.strict ? "، " : " أو "));
+    else if(q.type==="mindmap") (q.items||[]).filter(it=>!it.isLabel).forEach((it,i)=>add((q.items.find(x=>x.isTitle)||{}).label || "الخريطة الذهنية", it.answer));
+  });
+  return rows;
+}
+function answerKeyPanel(model){
+  const box = document.createElement("details"); box.open = true; box.style.margin = "12px 0";
+  const head = document.createElement("summary"); head.textContent = "الإجابات الصحيحة"; head.style.cssText = "font-weight:800; cursor:pointer;";
+  const list = document.createElement("ol");
+  answerKeyRows(model.data).forEach(([ask, ans])=>{
+    const li = document.createElement("li"), b = document.createElement("strong");
+    li.style.marginBottom = "6px"; b.textContent = ans;
+    li.append(ask + ": ", b); list.appendChild(li);
+  });
+  box.append(head, list);
+  return box;
+}
+
 function renderSolveView(view, model, forceRetry, justSubmitted){
   if(model && model.lesson===true && Array.isArray(model.data) && model.data.length && model.data.every(q=>q && q.type==="htmlapp")){ renderHtmlLessonView(view, model); return; }
   view.innerHTML = `
@@ -12706,7 +12771,11 @@ let __rcQ = null;
     document.getElementById("solveMsg").innerHTML = justSubmitted
       ? `تم الإرسال بنجاح — درجتك: ${already.score} من ${already.total}.${pendingNote} <button class="chip-btn" id="solveRetryBtn" style="margin-right:10px;">إعادة الحل</button>`
       : `سبق أن حللت هذا النموذج — درجتك: ${already.score} من ${already.total}.${pendingNote} <button class="chip-btn" id="solveRetryBtn" style="margin-right:10px;">إعادة الحل</button>`;
-    document.getElementById("solveRetryBtn").addEventListener("click", ()=>renderSolveView(view, model, true));
+    const retryBtn = document.getElementById("solveRetryBtn");
+    /* الاختبار الذي عطّل المعلم إعادته: يُزال الزر. النماذج التدريبية تبقى قابلة للإعادة */
+    if(model.testMode && model.allowRetry === false) retryBtn.remove();
+    else retryBtn.addEventListener("click", ()=>renderSolveView(view, model, true));
+    if(model.showAnswers !== false && !view.__onScore) document.getElementById("solveMsg").after(answerKeyPanel(model));
   }
 
   // بند: مؤقّت الاختبار — يُفعَّل فقط للنماذج المحوَّلة إلى اختبار وذات مدة محددة،
@@ -13561,7 +13630,48 @@ function renderStudentScores(view){
     </div>
     ${tableHTML(["الفصل الدراسي","الصف","الفصل","رقم النموذج","الدرجة","من","النسبة","التاريخ"],
       mine.map(r=>[r.term, r.grade, myInfo.cls||"—", r.modelNumber, r.score, r.total, Math.round(r.score/r.total*100)+"%", r.date]))}
+    <div id="certBox"></div>
   `;
+  renderCertificatePicker(view.querySelector("#certBox"), mine);
+}
+
+/* شهادات التقدير: لنتائج النماذج المكتملة (غير التدريبية) بتقدير "جيد جدًا" فأعلى */
+function certificateEligible(results){
+  const min = DB.tierThresholds.veryGood;
+  return results.filter(r=>!r.practice && !r.pending && r.total>0 && r.score/r.total*100 >= min);
+}
+function drawCertificate(r, name){
+  const c = document.createElement("canvas"); c.width = 1600; c.height = 1130;
+  const x = c.getContext("2d"), pct = Math.round(r.score/r.total*100);
+  x.fillStyle = "#fff"; x.fillRect(0,0,1600,1130);
+  x.strokeStyle = "#14532d"; x.lineWidth = 18; x.strokeRect(40,40,1520,1050);
+  x.strokeStyle = "#b08d3c"; x.lineWidth = 4; x.strokeRect(68,68,1464,994);
+  x.textAlign = "center"; x.direction = "rtl";
+  const line = (text, y, size, color)=>{ x.fillStyle = color||"#1f2937"; x.font = `700 ${size}px Cairo, Tajawal, Arial`; x.fillText(text, 800, y, 1350); };
+  line("أنت ونحن التعليمية", 180, 44, "#b08d3c");
+  line("شهادة تقدير", 320, 100, "#14532d");
+  line("تُمنح هذه الشهادة إلى", 440, 40);
+  line(name, 550, 76, "#14532d");
+  line(`لتحقيق ${pct}% (${r.score} من ${r.total}) في الاختبار رقم ${r.modelNumber}`, 670, 42);
+  line([r.subject, r.grade, r.term].filter(Boolean).join("، "), 750, 38);
+  line("مع تمنياتنا بدوام التفوق", 880, 40, "#b08d3c");
+  line(r.date ? `تاريخ الاختبار: ${r.date}` : "", 990, 28);
+  return c;
+}
+function renderCertificatePicker(box, results){
+  const list = certificateEligible(results);
+  if(!box || !list.length) return;
+  box.innerHTML = `<div class="toolbar" style="flex-wrap:wrap; gap:10px; margin-top:14px;">
+    <label>شهادة تقدير: <select></select></label><button class="chip-btn" type="button">تنزيل الشهادة</button></div>`;
+  const sel = box.querySelector("select");
+  list.forEach((r,i)=>sel.add(new Option([r.subject, "اختبار "+r.modelNumber, r.term].filter(Boolean).join("، "), i)));
+  box.querySelector("button").addEventListener("click", async ()=>{
+    try{ await document.fonts.load("700 40px Cairo"); }catch(e){}
+    const r = list[+sel.value], a = document.createElement("a");
+    a.href = drawCertificate(r, session.user.username).toDataURL("image/png");
+    a.download = `شهادة-اختبار-${r.modelNumber}.png`;
+    a.click();
+  });
 }
 
 function renderStudentChallenges(view){
@@ -13668,7 +13778,8 @@ function exportCSV(headers, rows, filename){
     XLSX.utils.book_append_sheet(wb, ws, "بيانات");
     XLSX.writeFile(wb, filename + ".xlsx");
   }catch(e){
-    const csv = [headers.join(","), ...rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(","))].join("\n");
+    const cell = c=>{ let v = String(c==null?"":c); if(typeof c==="string" && /^[=+\-@\t\r]/.test(v) && !/^-?\d+(\.\d+)?%?$/.test(v)) v = "'"+v; return `"${v.replace(/"/g,'""')}"`; };
+    const csv = [headers, ...rows].map(r=>r.map(cell).join(",")).join("\n");
     const blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -19009,7 +19120,7 @@ function pickContent(){
       await ST.ref.child("ctl").update({ cid:b.dataset.id, kind:b.dataset.kind, epoch:(ST.epoch||0)+1 });
       if(ST.rmOn){
         ["quiz","board","timer"].forEach(k=>ST.ref.child("rm/"+k).remove());
-        roomList().forEach(r=>rmBase().child(r+"/res").remove().catch(()=>{}));
+        roomList().forEach(r=>rmBase().child(r+"/res").remove().catch(lvFail("تصفير درجة المجموعة")));
       }
     }catch(e){ console.error(e); toast("تعذّر تغيير النموذج: تحقق من قواعد Firebase للمسار ctl"); }
   }));
@@ -19327,7 +19438,7 @@ function endGroupQuiz(auto){
     const board = [], calc = await computeRooms();
     for(const rid of rl){
       let v = calc[rid] ? { s:calc[rid].score, t:calc[rid].total } : null;
-      if(v) rmBase().child(rid+"/res").set({ s:v.s, t:v.t, by:"المعلم", at:TS() }).catch(()=>{});
+      if(v) rmBase().child(rid+"/res").set({ s:v.s, t:v.t, by:"المعلم", at:TS() }).catch(lvFail("درجة المجموعة"));
       else try{ v = (await rmBase().child(rid+"/res").get()).val(); }catch(e){}
       const mem = membersOf(rid);
       board.push({ id:rid, n:roomName(rid), s: v ? Number(v.s)||0 : 0, t: v ? Number(v.t)||0 : 0, ok: !!v, m: mem.map(p=>p.n), cls: dominant(mem.map(p=>p.cls)) });
