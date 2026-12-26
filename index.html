@@ -12465,7 +12465,34 @@ function answerKeyPanel(model){
   return box;
 }
 
+/* الطالب يعرض الاختبار بنسخة الخادم (دون إجابات قبل التسليم). تعيد true إن تولّت العرض بعد الجلب.
+   النسخة المجلوبة للعرض فقط ولا تُحفظ في DB. */
+function loadServerTest(view, model, forceRetry, justSubmitted){
+  if(!SERVER_EXAM || !Backend.on() || session.role !== "student" || session.user.preview || view.__onScore
+     || !model.testMode || model.__orig || view.closest("#lvOverlay") || ExamQueue.has(model.id)) return false;
+  view.innerHTML = '<button class="chip-btn" type="button">◀ رجوع</button><div class="msg show" style="margin-top:16px;">جارٍ تحميل الاختبار… قد يستغرق دقيقة.</div>';
+  const back = view.querySelector("button"), msg = view.querySelector(".msg");
+  back.addEventListener("click", ()=>renderStudentModelsList(view,"all"));
+  const show = m => { Object.defineProperty(m, "__orig", { value:model }); renderSolveView(view, m, forceRetry, justSubmitted); };
+  Backend.call("GET", "/api/exam/models").then(j=>{
+    if(!msg.isConnected) return;                       /* غادر الطالب الشاشة أثناء الانتظار */
+    const m = (j.models || []).find(x=>x && x.id === model.id);
+    if(!m) throw new Error("هذا الاختبار غير متاح لك الآن.");
+    show(m);
+  }).catch(e=>{
+    if(!msg.isConnected) return;
+    if(e && e.status === 404){ show(Object.assign({}, model)); return; }   /* خادم لم يُحدَّث بعد */
+    msg.className = "msg show err";
+    msg.textContent = "تعذّر تحميل الاختبار. تحقق من الاتصال ثم أعد المحاولة. ";
+    const again = document.createElement("button"); again.className = "chip-btn"; again.type = "button"; again.textContent = "إعادة المحاولة";
+    again.addEventListener("click", ()=>renderSolveView(view, model, forceRetry, justSubmitted));
+    msg.appendChild(again);
+  });
+  return true;
+}
+
 function renderSolveView(view, model, forceRetry, justSubmitted){
+  if(loadServerTest(view, model, forceRetry, justSubmitted)) return;
   if(model && model.lesson===true && Array.isArray(model.data) && model.data.length && model.data.every(q=>q && q.type==="htmlapp")){ renderHtmlLessonView(view, model); return; }
   view.innerHTML = `
     <button class="chip-btn" id="solveBack">◀ رجوع</button>
@@ -12774,7 +12801,7 @@ let __rcQ = null;
     const retryBtn = document.getElementById("solveRetryBtn");
     /* الاختبار الذي عطّل المعلم إعادته: يُزال الزر. النماذج التدريبية تبقى قابلة للإعادة */
     if(model.testMode && model.allowRetry !== true) retryBtn.remove();
-    else retryBtn.addEventListener("click", ()=>renderSolveView(view, model, true));
+    else retryBtn.addEventListener("click", ()=>renderSolveView(view, model.__orig || model, true));
     if(model.showAnswers !== false && !view.__onScore) document.getElementById("solveMsg").after(answerKeyPanel(model));
   }
 
@@ -13579,7 +13606,7 @@ let __rcQ = null;
     removeTestTimeUpOverlay();
     // بند 21: منع إعادة تفعيل زر الإرسال بعد إرسال ناجح فعلي، حتى لا تتكرر عملية الإرسال
     document.getElementById("solveSubmit").disabled = true;
-    renderSolveView(view, model, false, true);
+    renderSolveView(view, model.__orig || model, false, true);   /* يُعاد الجلب لتصل الإجابات */
   }
 }
 
