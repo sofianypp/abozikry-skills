@@ -691,6 +691,38 @@
   .mcq-tool-btn:disabled{ opacity:.4; cursor:not-allowed; }
   #platformUpdateBanner{ position:fixed; top:0; left:0; right:0; z-index:100000; background:#0f5c53; color:#fff; text-align:center; padding:10px 12px; font-weight:700; font-size:14px; }
   #platformUpdateBanner button{ margin-right:10px; padding:5px 14px; border-radius:6px; border:none; font-weight:800; cursor:pointer; }
+
+  /* ===== شكل الاختيار من متعدد والصواب والخطأ (واجهة الطالب) ===== */
+  #solveArea .q-title{ display:inline-block; background:var(--accent); color:#fff; font-weight:800; font-size:14px; border-radius:8px; padding:8px 14px; margin:6px 0 10px; }
+  #solveArea .qitem.q-row{ margin:0 !important; border:0; border-inline:1px solid #d5dedb; border-radius:0; padding:10px 58px 10px 14px; }
+  #solveArea .qitem.q-row::after{ content:""; position:absolute; bottom:0; right:14px; left:14px; border-bottom:1px solid #d5dedb; }
+  #solveArea .qitem.q-first{ border-top:1px solid #d5dedb; border-radius:14px 14px 0 0; }
+  #solveArea .qitem.q-last{ border-bottom:1px solid #d5dedb; border-radius:0 0 14px 14px; margin-bottom:18px !important; }
+  #solveArea .qitem.q-first.q-last{ border-radius:14px; }
+  #solveArea .qitem.q-last::after{ display:none; }
+  #solveArea .qitem.q-row > .qnum{ top:50%; right:14px; transform:translateY(-50%); width:30px; height:30px; padding:0; display:flex; align-items:center; justify-content:center; font-size:13px; }
+  #solveArea .q-row .mcq-qtext, #solveArea .q-row .tf-stmt{ font-family:'Amiri',serif; font-size:20px; font-weight:400; }
+  #solveArea .q-mcq .mcq-head{ flex-wrap:wrap; margin:0; }
+  #solveArea .q-mcq .mcq-head .mcq-qtext{ flex:0 1 auto; }
+  #solveArea .ans-blank{ display:inline-block; min-width:80px; text-align:center; border-bottom:2px dotted #777; color:#1f7a4d; font:700 20px 'Amiri',serif; margin-inline-end:auto; }
+  #solveArea .q-mcq .options-grid label.qrow{ position:relative; border:1px solid #d5dedb; border-radius:9px; padding:6px 10px; margin:0; min-height:46px; cursor:pointer; font:400 19px 'Amiri',serif; }
+  #solveArea .q-mcq .options-grid input[type=radio]{ position:absolute; opacity:0; width:1px; height:1px; }
+  #solveArea .q-mcq label.qrow:focus-within{ outline:2px solid var(--accent); }
+  #solveArea .q-mcq label.qrow::before{ content:attr(data-l); flex:0 0 auto; width:23px; height:23px; border:1.5px solid var(--accent); border-radius:50%; color:var(--accent); font:700 13px 'Tajawal',sans-serif; display:flex; align-items:center; justify-content:center; }
+  #solveArea .q-mcq label.qrow.picked{ background:#e8ecff; border-color:#3b4cc0; }
+  #solveArea .q-mcq label.qrow.opt-correct-fill{ background:#e0f3e7; color:#0f5132; border-color:#1f7a4d; }
+  #solveArea .q-mcq label.qrow.opt-wrong-fill{ background:#fbe0dd; color:#6b0f06; border-color:#b3261e; }
+  #solveArea .q-mcq label.opt-correct-fill::before{ background:#1f7a4d; border-color:#1f7a4d; color:#fff; }
+  #solveArea .q-mcq label.opt-wrong-fill::before{ background:#b3261e; border-color:#b3261e; color:#fff; }
+  #solveArea .q-tf .tf-choice{ gap:6px; }
+  #solveArea .q-tf .tf-mark{ width:50px; height:38px; display:flex; align-items:center; justify-content:center; border:1px solid #d5dedb; border-radius:9px; font-size:20px; }
+  @media (max-width:899px){ #solveArea .qitem.q-mcq > .qnum{ top:10px; transform:none; } }
+  @media (min-width:900px){
+    #solveArea .qitem.q-mcq{ display:flex; flex-wrap:wrap; align-items:center; column-gap:16px; }
+    #solveArea .q-mcq > .rc-head, #solveArea .q-mcq > .mic-status{ flex:0 0 100%; }
+    #solveArea .q-mcq > .mcq-head{ flex:1 1 0; min-width:0; }
+    #solveArea .q-mcq > .options-grid{ flex:0 0 60%; margin:0; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)) !important; }
+  }
 </style>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
@@ -2159,7 +2191,7 @@ const Backend = {
 const SERVER_EXAM = true, STAFF_API = false,   /* المعلم/المنسق يقرأ من Firebase مباشرة: الخادم كان قد يعيد قائمة طلاب فارغة */
        AI_DIRECT = true;
 /* SPLIT_ORG_READ: الطالب/ولي الأمر يقرآن أبناءً محددة من فرع المؤسسة (لا المراسلات ولا قوائم المعلمين). لا تُفعَّل إلا قبل نشر القواعد_المرحلة3 */
-const SPLIT_ORG_READ = false;
+const SPLIT_ORG_READ = true;
 /* حلول تعذّر إرسالها إلى الخادم (نوم الخادم أو انقطاع الشبكة): تُحفظ على الجهاز ويُعاد إرسالها تلقائيًا */
 const ExamQueue = {
   busy:false,
@@ -2602,12 +2634,18 @@ async function warmUH(obj){                           // يحسب بصمات أ�
 const okUhKey = x=>/^[0-9a-f]{64}$|^_none$/.test(x);
 /* الطالب/ولي الأمر لا يكتبان meta ولا correspondence (لا واجهة لهما فيهما؛ والقواعد تمنعهما) */
 const STUDENT_WRITE = ["results","students","parents","pendingStudents","tasks","attachTasks","attachments"];
-const ORG_KIDS_STUDENT = ["org","meta","models","banks","mindmapBank","attachments","attachTasks","tasks"], ORG_KIDS_PARENT = ["org","meta","models"];
+const ORG_KIDS_STUDENT = ["org","meta","banks","mindmapBank","attachments","attachTasks","tasks"], ORG_KIDS_PARENT = ["org","meta","models"];
+/* نماذج الطالب من الخادم (الاختبارات دون إجابات). تعيد null عند الفشل كي لا تُفسَّر قائمةً فارغة */
+async function studentModels(){
+  try{ const j = await Backend.call("GET", "/api/exam/models"); return Array.isArray(j.models) ? j.models : null; }
+  catch(e){ console.error("models", e); return null; }
+}
 async function readOrgScoped(me){
   if(!SPLIT_ORG_READ || isStaffRole(me.role)) return firebaseDB.ref("orgData/"+me.orgId).get();
   const kids = me.role === "parent" ? ORG_KIDS_PARENT : ORG_KIDS_STUDENT;
   const snaps = await Promise.all(kids.map(k=>firebaseDB.ref("orgData/"+me.orgId+"/"+k).get().then(s=>[k, s]).catch(()=>[k, null])));
   const obj = {}; snaps.forEach(([k, s])=>{ if(s && s.exists()) obj[k] = s.val(); });
+  if(me.role === "student"){ const m = await studentModels(); if(m) obj.models = m; }
   return { exists: ()=>Object.keys(obj).length > 0, val: ()=>obj };
 }
 const GLOBAL_STAFF_WRITE = ["deletedModelIds","deletedUsers"];
@@ -4646,6 +4684,12 @@ function attachRealtimeSync(){
       const refs = kids.map(k=>{ const r = firebaseDB.ref("orgData/"+org+"/"+k);
         r.on("value", s2=>{ if(s2.exists()) buf[k] = s2.val(); else delete buf[k]; pend.delete(k); if(!pend.size) put(); }, ()=>{ pend.delete(k); if(!pend.size) put(); }); return r; });
       __rtRefs = [rg, ...refs];
+    if(CLOUD_ME.role === "student"){
+      pend.add("models");   /* لا يُعلن اكتمال البيانات قبل أول محاولة */
+      let busy = false;
+      const pull = async ()=>{ if(busy) return; busy = true; const m = await studentModels(); busy = false; if(m) buf.models = m; pend.delete("models"); if(!pend.size) put(); };
+      pull(); const tmr = setInterval(()=>{ if(!document.hidden) pull(); }, 60000); __rtRefs.push({ off: ()=>clearInterval(tmr) });
+    }
     }
     if(USPLIT){
       if(staff){
@@ -12648,10 +12692,14 @@ let __rcQ = null;
       box.innerHTML += `<div class="mcq-head"><div class="mcq-qtext">${q.question}</div>${tools}</div>
         <div class="options-grid${q.boxMode?" mcq-covered":""}">${q.options.map((o,oi)=>o? `<label class="qrow"><input type="radio" name="sq${idx}" data-oi="${oi}"><span>${o}</span>${q.boxMode?'<span class="mcq-opt-cover" title="اضغط لفتح الصندوق">📦</span>':""}</label>`:"").join("")}</div>`;
       moveBulbIntoHead();
+      box.classList.add("q-row","q-mcq");
+      box.querySelector(".mcq-qtext").insertAdjacentHTML("afterend", '<span class="ans-blank">&nbsp;</span>');
+      box.querySelectorAll(".options-grid label").forEach(l=>{ const i = Number(l.querySelector("input").dataset.oi); l.dataset.l = ["أ","ب","ج","د","هـ","و"][i] || String(i+1); });
     } else if(q.type==="tf"){
+      box.classList.add("q-row","q-tf");
       box.innerHTML += `<div class="qrow" style="align-items:center; justify-content:space-between; gap:12px;">
         <div class="tf-stmt" style="font-weight:700;">${q.statement}</div>
-        <div class="tf-choice" style="margin-top:0; flex-shrink:0;"><div class="tf-mark" data-v="true">✓</div><div class="tf-mark" data-v="false">✗</div></div>
+        <div class="tf-choice" style="margin-top:0; flex-shrink:0;"><div class="tf-mark" data-v="true">√</div><div class="tf-mark" data-v="false">×</div></div>
       </div>`;
     } else if(q.type==="spellchoice"){
       box.innerHTML += `<div style="font-weight:700; margin-bottom:8px;">اختر الكلمة الصحيحة إملائيا</div>
@@ -12940,10 +12988,20 @@ let __rcQ = null;
           if(!model.testMode && q.correct>=0 && answers[idx]!==q.correct){ (box.__wrongSeen = box.__wrongSeen || []).push(answers[idx]); }
           // بند 5: تلوين الخيار المختار باللون الأخضر إن كان صحيحًا، في النماذج فقط
           box.querySelectorAll(".options-grid label").forEach(l=>l.classList.remove("opt-correct-fill","opt-wrong-fill"));
-          if(!model.testMode && q.correct>=0){
-            const lbl = r.closest("label");
-            if(lbl) lbl.classList.add(answers[idx]===q.correct ? "opt-correct-fill" : "opt-wrong-fill");   // الخطأ بالأحمر مع تباين واضح للنص
+          const lbl = r.closest("label"), ok = !model.testMode && q.correct>=0;
+          box.querySelectorAll(".options-grid label").forEach(l=>l.classList.remove("picked"));
+          if(!ok) lbl.classList.add("picked");
+          else {
+            // النماذج: يظهر الصواب (والخطأ المختار) ثم يُقفل السؤال
+            lbl.classList.add(answers[idx]===q.correct ? "opt-correct-fill" : "opt-wrong-fill");
+            const right = box.querySelector(`input[data-oi="${q.correct}"]`);
+            if(right) right.closest("label").classList.add("opt-correct-fill");
+            box.querySelector(".options-grid").style.pointerEvents = "none";
+            box.querySelectorAll('input[type="radio"]').forEach(x=>x.disabled=true);
+            if(fiftyBtn) fiftyBtn.disabled = true;
           }
+          const blank = box.querySelector(".ans-blank");
+          if(!ok || answers[idx]===q.correct) blank.textContent = lbl.querySelector("span").textContent;
         });
       });
     } else if(q.type==="tf"){
@@ -12956,7 +13014,11 @@ let __rcQ = null;
           // الآن: الصحيح (حسب ما حدّده المعلم) أخضر، والخاطئ أحمر، وفي الاختبارات لون محايد لا يكشف الصحة.
           const tfCorrect = (q.correct===true || q.correct==="true") ? true : ((q.correct===false || q.correct==="false") ? false : null);
           if(model.testMode || tfCorrect===null) m.classList.add("tf-picked");
-          else m.classList.add(answers[idx]===tfCorrect ? "tf-correct-fill" : "tf-wrong-fill");
+          else {
+            m.classList.add(answers[idx]===tfCorrect ? "tf-correct-fill" : "tf-wrong-fill");
+            box.querySelector(`.tf-mark[data-v="${tfCorrect}"]`).classList.add("tf-correct-fill");
+            box.querySelector(".tf-choice").style.pointerEvents = "none";
+          }
           checkAllAnswered();
         });
       });
@@ -13418,6 +13480,23 @@ let __rcQ = null;
   // بند 6: تعطيل التفاعل (وضع القراءة فقط) يتم الآن هنا، بعد أن أكملت حلقة الربط أعلاه تعبئة
   // كل بنوك الكلمات/القطع الموزَّعة وربط أزرارها، فتبقى جميعها ظاهرة للطالب عند المراجعة أو
   // إعادة الحل بدل اختفائها كما كان يحدث سابقًا.
+  {
+    const titles = { "q-mcq":"أختار الصواب مما يلي:", "q-tf":"أضع علامة ( √ ) أمام العبارة الصواب وعلامة ( × ) أمام العبارة الخطأ:" };
+    const kindOf = el => el && el.classList.contains("q-row") ? (el.classList.contains("q-mcq") ? "q-mcq" : "q-tf") : "";
+    const abjad = ["أ","ب","ج","د","هـ","و","ز","ح","ط","ي","ك","ل","م","ن"];
+    let g = 0, n = 0;
+    [...area.children].forEach(el=>{
+      const k = kindOf(el); if(!k) return;
+      if(kindOf(el.previousElementSibling)!==k){
+        n = 0; el.classList.add("q-first");
+        const t = document.createElement("div"); t.className = "q-title"; t.textContent = (abjad[g] || g+1) + " - " + titles[k]; g++;
+        area.insertBefore(t, el);
+      }
+      el.querySelector(".qnum").textContent = ++n;
+      if(kindOf(el.nextElementSibling)!==k) el.classList.add("q-last");
+    });
+  }
+
   if(already){
     area.querySelectorAll("input, select, .tf-mark, .sc-mark, .drag-card, .word-chip").forEach(el=>{ el.style.pointerEvents="none"; el.draggable=false; });
     area.querySelectorAll("select, input").forEach(el=>el.disabled=true);
